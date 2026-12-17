@@ -79,7 +79,11 @@ export function exactChunks(text, maxTokens) {
 }
 
 /* ------------------------------------------------------------------ ponte */
-export class BridgeError extends Error {}
+export class BridgeError extends Error {
+  constructor(message, status = 0) { super(message); this.status = status; }
+}
+/** Errori che fermano tutto (chiave sbagliata, ponte non configurato); gli altri riguardano un solo blocco. */
+export const isFatal = (e) => e?.message === 'annullato' || (e instanceof BridgeError && (e.status === 401 || e.status === 0 || e.status === 500));
 /** Chiave del ponte + chiavi personali (facoltative): ognuno usa i propri limiti gratuiti. */
 function personalHeaders(s, extra = {}) {
   const h = { ...extra, 'X-HermNotes-Key': s.bridgeKey };
@@ -113,14 +117,14 @@ export function makeBridge(getSettings) {
         return data;
       }
       L(r.status === 429 ? 'avviso' : 'ERRORE', `Ponte: ${what} → HTTP ${r.status} in ${ms} ms · ${String(data.error || '').slice(0, 400)}`);
-      if (r.status === 401) throw new BridgeError('La chiave del ponte non corrisponde: controllala in Impostazioni e su Cloudflare.');
+      if (r.status === 401) throw new BridgeError('La chiave del ponte non corrisponde: controllala in Impostazioni e su Cloudflare.', 401);
       if (r.status === 429) {
         const wait = Math.min(120, Math.max(5, +data.retryAfter || 20));
         onWait?.(`Limite gratuito raggiunto per ora: riprendo tra ${wait} s`);
         for (let k = 0; k < wait && !signal?.cancelled; k++) await sleep(1000);
         continue;
       }
-      if (r.status === 400 || r.status === 413) throw new BridgeError(data.error || 'Richiesta non accettata');
+      if (r.status === 400 || r.status === 413) throw new BridgeError(data.error || 'Richiesta non accettata', r.status);
       if (++fails >= 5) throw new BridgeError('Il ponte non risponde: ' + (data.error || 'HTTP ' + r.status));
       await sleep(1500 * fails * fails);
     }
@@ -171,8 +175,10 @@ function runner(job) {
       const sysJ = sys + '\nRispondi SOLO con JSON valido, senza testo prima o dopo.';
       try { value = parseJson(await job.bridge.chat({ system: sysJ, prompt, maxTokens, json: true }, opts)); }
       catch (e) {
-        if (e instanceof BridgeError || e.message === 'annullato') throw e;
-        value = parseJson(await job.bridge.chat({ system: sysJ, prompt: prompt + '\n\nATTENZIONE: restituisci esclusivamente JSON valido.', maxTokens, json: true }, opts));
+        if (isFatal(e) || (e instanceof BridgeError && e.status === 413)) throw e;
+        // secondo tentativo senza la modalità JSON rigida: il JSON viene estratto dal testo
+        job.progress(null, 'Risposta non valida, riprovo il blocco');
+        value = parseJson(await job.bridge.chat({ system: sysJ, prompt: prompt + '\n\nATTENZIONE: restituisci esclusivamente JSON valido, senza testo prima o dopo.', maxTokens, json: false }, opts));
       }
     } else value = await job.bridge.chat({ system: sys, prompt, maxTokens }, opts);
     await store.put('cache', { key: k, value, at: Date.now() }).catch(() => {});
@@ -315,7 +321,7 @@ async function charts(job, { text, title, level, depth, lang, options, tables })
         `\n\nProponi fino a 4 grafici utili per studiare questi dati. Tipi: ${CHART_TYPES.join(', ')}.\n` +
         '{"charts": [{"type": "bar", "title": "...", "x": "colonna", "y": ["colonna"], "agg": "none|sum|mean|count|max|min", "why": "cosa mostra"}]}', { json: true });
       for (const s of (spec.charts || []).slice(0, 4)) { const c = chartFromTable(t, s); if (c) found.push(c); }
-    } catch (e) { if (e instanceof BridgeError || e.message === 'annullato') throw e; }
+    } catch (e) { if (isFatal(e)) throw e; job.failedBlocks = (job.failedBlocks || 0) + 1; }
   }
   const parts = chunks(text, job.settings.chunkTokens);
   const res = await map(parts, 'Ricerca dati', 0.15, 0.95, (ch, i) => ask(`c${i}`, sys,
@@ -323,7 +329,7 @@ async function charts(job, { text, title, level, depth, lang, options, tables })
     'Crea grafici SOLO con numeri scritti nel testo: non stimare e non inventare valori.\n' +
     '{"charts": [{"type": "bar|line|pie|doughnut|radar|scatter", "title": "...", "labels": ["..."], "datasets": [{"label": "...", "data": [numeri]}], "source": "frase del testo", "why": "cosa insegna"}, ' +
     '{"type": "timeline", "title": "...", "events": [{"date": "...", "label": "..."}]}]}\nSe non ci sono dati adatti: {"charts": []}\n\n' +
-    `<testo>\n${ch}\n</testo>`, { json: true }).catch((e) => { if (e instanceof BridgeError || e.message === 'annullato') throw e; return { charts: [] }; }));
+    `<testo>\n${ch}\n</testo>`, { json: true }).catch((e) => { if (isFatal(e)) throw e; job.progress(null, `Un blocco non è riuscito (${e.message.slice(0, 80)}): continuo con gli altri`); job.failedBlocks = (job.failedBlocks || 0) + 1; return { charts: [] }; }));
   for (const r of res) for (const c of r?.charts || []) {
     if (c.type === 'timeline') { if ((c.events || []).length >= 2) found.push(c); continue; }
     if ((c.labels || []).length >= 2 && (c.datasets || []).length && c.datasets.every((d) => (d.data || []).every((v) => v === null || typeof v === 'number'))) found.push(c);
@@ -364,7 +370,7 @@ async function quiz(job, { text, title, level, depth, lang, options }) {
     `Crea circa ${Math.max(2, Math.round(total * tokens(ch) / tot))} domande di verifica su questa parte, mescolando: ${types.map((t) => `${QTYPES[t]} [${t}]`).join(', ')}.\n` +
     'Copri concetti diversi, adatta la difficoltà al livello, includi domande di ragionamento e collegamento, non solo mnemoniche.\n' +
     '{"questions": [{"type": "mc|tf|open|card", "q": "...", "options": ["...", "...", "...", "..."], "answer": "indice 0-3 per mc | true/false per tf | testo per open e card", "explanation": "perché", "ref": "pagina o minuto se noto"}]}\n\n' +
-    `<testo>\n${ch}\n</testo>`, { json: true, maxTokens: 6000 }).catch((e) => { if (e instanceof BridgeError || e.message === 'annullato') throw e; return { questions: [] }; }));
+    `<testo>\n${ch}\n</testo>`, { json: true, maxTokens: 6000 }).catch((e) => { if (isFatal(e)) throw e; job.progress(null, `Un blocco non è riuscito (${e.message.slice(0, 80)}): continuo con gli altri`); job.failedBlocks = (job.failedBlocks || 0) + 1; return { questions: [] }; }));
   const seen = new Set();
   const qs = res.flatMap((r) => r?.questions || []).filter((q) => {
     const k = String(q.q || '').toLowerCase().replace(/\W+/g, '').slice(0, 120);
@@ -504,7 +510,7 @@ async function highlight(job, { text, title, level, lang, options }) {
     'REGOLA FONDAMENTALE: leggendo in ordine SOLO le frasi "key" e "def" si deve ottenere un discorso sensato che segua il filo logico del testo, come farebbe uno studente bravo con l\'evidenziatore.\n' +
     `Tipi: ${kinds.map((k) => desc[k]).join('; ')}.\nOgni frammento "t" deve essere copiato ESATTAMENTE dal testo (stesse parole e punteggiatura), senza riassumere né correggere.\n` +
     '{"items": [{"t": "frammento esatto", "k": "key"}]}\n\n' + `<testo>\n${ch}\n</testo>`, { json: true, maxTokens: 5000 })
-    .catch((e) => { if (e instanceof BridgeError || e.message === 'annullato') throw e; return { items: [] }; }));
+    .catch((e) => { if (isFatal(e)) throw e; job.progress(null, `Un blocco non è riuscito (${e.message.slice(0, 80)}): continuo con gli altri`); job.failedBlocks = (job.failedBlocks || 0) + 1; return { items: [] }; }));
   const spans = [], items = [];
   let missed = 0;
   pieces.forEach(([off, ch], i) => {

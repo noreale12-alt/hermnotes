@@ -648,7 +648,12 @@ async function runKind(kind, options, onDone) {
   logInfo(`Avvio «${KINDS[kind][0]}» su «${title}» · ${docs.length} materiali · ${text.length} caratteri · livello ${args.level} · dettaglio ${args.depth} · lingua ${args.lang} · opzioni ${JSON.stringify(options)} · blocchi da ${settings.chunkTokens} token`);
   const progress = (f, m) => { job.progress(f, m); if (m && /Limite|offline|riprendo/i.test(m)) logWarn(m); };
   try {
-    const res = await KINDS[kind][1]({ bridge, key, progress, signal: job.signal, settings }, args);
+    const ctx = { bridge, key, progress, signal: job.signal, settings };
+    const res = await KINDS[kind][1](ctx, args);
+    if (ctx.failedBlocks) {
+      logWarn(`«${KINDS[kind][0]}»: ${ctx.failedBlocks} blocchi non riusciti (gli altri sono completi). Rigenera per riprovarli: le parti riuscite sono già salvate.`);
+      res.data = { ...(res.data || {}), failedBlocks: ctx.failedBlocks };
+    }
     const out = { id: store.uid(), docIds: docs.map((d) => d.id), kind, title: res.title.slice(0, 300), level: args.level, depth: args.depth, options, content: res.content, data: res.data || {}, createdAt: Date.now(), updatedAt: Date.now() };
     await store.put('outputs', out);
     if (kind === 'split' && options.createTopics) await topicsFromSplit(docs[0], res.data);
@@ -702,7 +707,7 @@ async function openOutput(id, push = true) {
   show('output', push);
   $('#outTitle').value = o.title;
   $('#outMeta').textContent = [KINDS[o.kind]?.[0], LEVELS[o.level]?.[0], o.kind !== 'highlight' && DEPTHS[o.depth]?.[0], o.data?.coverage,
-    o.data?.notFound ? `${o.data.notFound} frasi suggerite non ritrovate` : ''].filter(Boolean).join(' · ');
+    o.data?.notFound ? `${o.data.notFound} frasi suggerite non ritrovate` : '', o.data?.failedBlocks ? `⚠️ ${o.data.failedBlocks} blocchi non riusciti: rigenera per completarli` : ''].filter(Boolean).join(' · ');
   $('#editor').value = o.content;
   const hasOriginal = !!state.doc && state.docIds.length === 1;
   $('[data-mode="quiz"]', $('#outTabs')).classList.toggle('hidden', o.kind !== 'quiz' || !o.data?.questions?.length);
@@ -960,7 +965,7 @@ $('#testBridge').addEventListener('click', async () => {
       Object.assign(settings, { chunkTokens: 3500, parallel: 1, outLimit: 3500 }); saveSettings(); renderSettings();
       logInfo('Solo Groq attivo: impostati blocchi piccoli e una richiesta alla volta');
     } else if (!groqOnly && settings.outLimit !== 6000) { settings.outLimit = 6000; saveSettings(); }
-    if (list.length) { const t = await bridge.chat({ system: 'Rispondi in una parola.', prompt: 'Scrivi soltanto: pronto', maxTokens: 10 }); logInfo('Prova AI:', t); toast('Collegato ✓ L\'AI risponde'); }
+    if (list.length) { const t = await bridge.chat({ system: 'Rispondi in una parola.', prompt: 'Scrivi soltanto: pronto', maxTokens: 60 }); logInfo('Prova AI:', t); toast('Collegato ✓ L\'AI risponde'); }
   } catch (e) {
     const hint = /subscription|pay-as-you-go|payment|billing/i.test(e.message)
       ? 'Mistral non è più gratuito: togli MISTRAL_API_KEY dal ponte e usa Groq, che è gratuito e basta da solo (vedi CLOUDFLARE.md).'

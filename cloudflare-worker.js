@@ -20,12 +20,14 @@
 // Il ponte NON salva nulla: passa la richiesta all'AI e restituisce la risposta.
 // Fare da ponte non consuma i minuti di trascrizione di Loadscribe.
 
-const VERSION = 3; // 3.1: corretto il controllo sulle risposte brevi
+const VERSION = 4;
 const MAX_FETCH = 15 * 1024 * 1024; // 15 MB per i file scaricati da un link
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_DEFAULT_MODELS = 'openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b';
+const GROQ_DEFAULT_MODELS = 'openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b';
+// Limite gratuito sulle risposte di alcuni modelli (token in uscita al minuto): oltre, il modello si salta.
+const OUT_CAP = { 'qwen/qwen3.8-27b': 1000 };
 const GROQ_DEFAULT_VISION = 'qwen/qwen3.8-27b';
 
 // Modelli al limite: vengono saltati finché non scade l'attesa, così non si perde tempo a riprovarli.
@@ -64,22 +66,31 @@ function providers(env, personal = {}) {
 }
 
 async function callOpenAiLike(p, model, messages, maxTokens, json) {
-  const base = { model, messages, max_tokens: maxTokens, temperature: 0.3 };
-  if (json) base.response_format = { type: 'json_object' };
-  const extra = fastParams(p.name, model);
   const headers = { 'Content-Type': 'application/json' };
   if (p.key) headers.Authorization = `Bearer ${p.key}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const body = attempt === 0 ? { ...base, ...extra } : base;
+  let extra = fastParams(p.name, model), strictJson = json, last = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const body = { model, messages, max_tokens: maxTokens, temperature: 0.3, ...extra };
+    if (strictJson) body.response_format = { type: 'json_object' };
     const r = await fetch(p.url, { method: 'POST', headers, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
     if (r.ok) return { text: stripThinking(data.choices?.[0]?.message?.content) };
     const msg = data.error?.message || data.message || data.detail || `HTTP ${r.status}`;
     const error = String(typeof msg === 'string' ? msg : JSON.stringify(msg));
-    // se il servizio non accetta i parametri sul ragionamento, riprovo una volta senza
-    if (attempt === 0 && Object.keys(extra).length && r.status === 400 && /reasoning/i.test(error)) continue;
-    return { status: r.status, error, retryAfter: +r.headers.get('retry-after') || null };
+    last = { status: r.status, error, retryAfter: +r.headers.get('retry-after') || null };
+    if (r.status !== 400) return last;
+    // il servizio non accetta i parametri sul ragionamento: riprovo senza
+    if (Object.keys(extra).length && /reasoning/i.test(error)) { extra = {}; continue; }
+    // «Failed to generate JSON»: riprovo senza la modalità JSON rigida (l'app sa estrarre il JSON dal testo)
+    if (strictJson && /generate json|json_validate|failed_generation|json/i.test(error)) {
+      strictJson = false;
+      const g = data.error?.failed_generation;
+      if (typeof g === 'string' && g.trim().startsWith('{')) { try { JSON.parse(g); return { text: g }; } catch {} }
+      continue;
+    }
+    return last;
   }
+  return last;
 }
 
 /** Prova i servizi in ordine; salta i modelli al limite; restituisce la prima risposta buona. */
@@ -90,7 +101,7 @@ function estimateTokens(messages) {
   return Math.ceil(chars / 3.3) + 60;
 }
 
-async function run(list, messages, maxTokens, json, pickModels) {
+async function run(list, messages, maxTokens, json, pickModels, clampCap = false) {
   let retryAfter = null, last = '', tooLarge = false;
   const inTokens = estimateTokens(messages);
   for (const p of list) {
@@ -104,6 +115,10 @@ async function run(list, messages, maxTokens, json, pickModels) {
         } catch (e) { last = `${p.name}: ${e.message || e}`; break; }
       }
       let out = Math.min(maxTokens, p.maxOut || maxTokens);
+      if (OUT_CAP[model] && out > OUT_CAP[model]) {
+        if (clampCap) out = OUT_CAP[model]; // foto: una pagina trascritta sta in 1.000 token
+        else { last ||= `${p.name} (${model}): risposta troppo lunga per questo modello`; continue; }
+      }
       if (p.tpm) {
         // spazio rimasto per la risposta dentro il limite al minuto (testo inviato + risposta)
         const room = p.tpm - inTokens - 250;
@@ -115,9 +130,10 @@ async function run(list, messages, maxTokens, json, pickModels) {
       catch (e) { last = `${p.name}: ${e.message || e}`; break; } // server non raggiungibile: passo al servizio successivo
       if (r.text !== undefined) return { status: 200, body: { text: r.text, provider: p.name, model } };
       last = `${p.name} (${model}): ${r.error}`;
+      if (/output tokens per minute|OTPM|reduce max_tokens/i.test(r.error)) continue; // risposta troppo lunga per questo modello: provo il successivo
       if (r.status === 429) { cool(id, r.retryAfter); retryAfter = Math.min(retryAfter ?? 1e9, r.retryAfter || 20); continue; } // limite di questo modello: provo il successivo
       if (r.status === 401 || r.status === 402 || /subscription|payment|billing/i.test(r.error)) break; // chiave sbagliata o servizio non attivo
-      if ([400, 403, 404, 422].includes(r.status) && /model|access|not found|permission|tier|image|vision/i.test(r.error)) continue; // modello non disponibile: provo il successivo
+      if ([400, 403, 404, 422].includes(r.status) && /model|access|not found|permission|tier|image|vision|json/i.test(r.error)) continue; // modello non disponibile o JSON non riuscito: provo il successivo
       if (r.status === 413 || /too large|context.length|reduce your message/i.test(r.error)) { tooLarge = true; break; } // testo troppo lungo per questo servizio
       if (r.status >= 500) break;
       return { status: 400, body: { error: last } };
@@ -139,7 +155,7 @@ async function vision(env, { image, prompt }, personal) {
   const list = providers(env, personal).filter((p) => p.visionModels || p.vision);
   if (!list.length) return { status: 400, body: { error: 'Per leggere le immagini con l\'AI serve GROQ_API_KEY nel ponte.' } };
   const messages = [{ role: 'user', content: [{ type: 'text', text: String(prompt || 'Trascrivi fedelmente tutto il testo visibile.') }, { type: 'image_url', image_url: { url: String(image) } }] }];
-  return run(list, messages, 3000, false, (p) => p.visionModels || p.models);
+  return run(list, messages, 3000, false, (p) => p.visionModels || p.models, true);
 }
 
 function toBase64(buf) {
