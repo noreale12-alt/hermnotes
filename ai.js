@@ -155,8 +155,11 @@ export function parseJson(text) {
 /**
  * job: { bridge, key (per riprendere), progress(f, msg), signal, settings }
  */
+let PROMPT_CHARS = 60000; // testo massimo inviato in una richiesta di unione
+const isTooLong = (e) => e instanceof BridgeError && /troppo lung|too large/i.test(e.message);
 function runner(job) {
   OUT_LIMIT = job.settings.outLimit || 6000;
+  PROMPT_CHARS = OUT_LIMIT <= 3500 ? 11000 : 60000; // solo Groq gratuito: 8.000 token al minuto
   const parallel = Math.max(1, Math.min(4, job.settings.parallel || 2));
   const ask = async (cacheKey, sys, prompt, { json = false, maxTokens = 4000 } = {}) => {
     const k = `${job.key}:${cacheKey}`;
@@ -230,7 +233,7 @@ async function summary(job, { text, title, level, depth, lang, options }) {
     body = await compress(partials, sys, 'Unisci questi riassunti parziali (in ordine) senza perdere i concetti principali.', OUT_LIMIT * 0.75, 0.8, 0.97, 'sum');
   } else {
     job.progress(0.85, 'Scrivo la panoramica generale');
-    const src = await compress(partials, sys, 'Condensa mantenendo la struttura.', job.settings.chunkTokens, 0.85, 0.92, 'ov');
+    const src = await compress(partials, sys, 'Condensa mantenendo la struttura.', Math.min(job.settings.chunkTokens, Math.floor(PROMPT_CHARS / CPT)), 0.85, 0.92, 'ov');
     const overview = await ask('overview', sys, `Scrivi una PANORAMICA di «${title}» (300-600 parole) che spieghi il filo logico complessivo e come si collegano le parti, seguita da un elenco «Concetti chiave» con definizioni di una riga.\n\n<materiale>\n${src}\n</materiale>`);
     body = `## Panoramica\n\n${overview}\n\n---\n\n` + partials.map((p, i) => `## Parte ${i + 1}\n\n${p}`).join('\n\n');
   }
@@ -255,14 +258,15 @@ async function outline(job, { text, title, level, depth, lang, options }) {
     body = await ask('merge', sys, 'Unisci questi schemi parziali (in ordine) in un unico schema gerarchico coerente, raggruppando per argomento. Non perdere voci, togli solo i doppioni.\n\n' + joined, { maxTokens: 8000 });
   } else body = n > 1 ? partials.map((p, i) => `## Parte ${i + 1}\n\n${p}`).join('\n\n') : partials[0];
   job.progress(0.85, 'Disegno la mappa concettuale');
-  const src = tokens(body) < job.settings.chunkTokens * 2 ? body
-    : body.split('\n').filter((l) => /^(#|\s{0,2}[-*] )/.test(l)).join('\n');
+  // per la mappa bastano titoli e voci principali (se lo schema è lungo si tengono i primi due livelli)
+  let src = body.length <= PROMPT_CHARS ? body : body.split('\n').filter((l) => /^(#|\s{0,2}[-*] )/.test(l)).join('\n');
+  if (src.length > PROMPT_CHARS) src = body.split('\n').filter((l) => /^(#|[-*] )/.test(l)).join('\n');
   let tree = null;
   try {
     tree = await ask('tree', sys, 'Trasforma questo schema in una mappa concettuale ad albero. Formato: {"name": "argomento centrale", "children": [{"name": "...", "children": [...]}]}. ' +
-      'Etichette brevi (massimo 5 parole), massimo 4 livelli, massimo 7 rami per nodo, i rami principali sono i grandi temi.\n\n' + src.slice(0, job.settings.chunkTokens * 2 * CPT), { json: true });
+      'Etichette brevi (massimo 5 parole), massimo 4 livelli, massimo 7 rami per nodo, i rami principali sono i grandi temi.\n\n' + src.slice(0, PROMPT_CHARS), { json: true, maxTokens: 2500 });
     if (!tree?.name) tree = null;
-  } catch (e) { if (e instanceof BridgeError) throw e; }
+  } catch (e) { if (isTooLong(e)) job.progress(null, 'Mappa saltata: schema troppo lungo per il limite gratuito'); else if (e instanceof BridgeError || e.message === 'annullato') throw e; }
   const content = `# Schema — ${title}\n\n` + (tree ? '## Mappa concettuale\n\n<div class="mindmap"></div>\n\n' : '') + `## Schema dettagliato\n\n${body.trim()}\n`;
   return { title: `Schema · ${title}`, content, data: { tree, parts: n } };
 }
@@ -389,7 +393,7 @@ async function findThemes(job, { text, title, level, lang }, from = 0.02, to = 0
     `${header(i + 1, parts.length, title)}\nElenca i temi trattati in questa parte.\n{"themes": [{"name": "nome breve", "description": "una riga"}]}\n\n<testo>\n${ch}\n</testo>`, { json: true }));
   const raw = res.flatMap((r) => r?.themes || []);
   if (parts.length === 1 && raw.length <= 12) return raw;
-  const merged = await ask('thm', sys, 'Unisci questi temi trovati nelle parti di un documento in un elenco finale senza doppioni, da 3 a 20 voci, nell\'ordine in cui compaiono, abbastanza ampie da diventare capitoli di studio.\n{"themes": [{"name": "...", "description": "..."}]}\n\n' +
+  const merged = raw.length > 150 ? { themes: raw.slice(0, 20) } : await ask('thm', sys, 'Unisci questi temi trovati nelle parti di un documento in un elenco finale senza doppioni, da 3 a 20 voci, nell\'ordine in cui compaiono, abbastanza ampie da diventare capitoli di studio.\n{"themes": [{"name": "...", "description": "..."}]}\n\n' +
     raw.map((t) => `- ${t.name}: ${t.description || ''}`).join('\n'), { json: true });
   return merged.themes?.length ? merged.themes : raw;
 }
@@ -409,7 +413,7 @@ async function deepdive(job, { text, title, level, depth, lang, options }) {
     `${header(i + 1, parts.length, title)}\nEstrai TUTTO ciò che in questa parte riguarda il tema «${theme}», anche indirettamente: definizioni, spiegazioni, dati, esempi, cause, conseguenze, collegamenti, con il riferimento alla pagina o al minuto se presente. Riporta fedelmente.\nSe la parte non tocca il tema rispondi solo: NESSUNO\n\n<testo>\n${ch}\n</testo>`));
   const rel = res.filter((r) => r.trim() && !/^NESSUNO/i.test(r.trim()));
   if (!rel.length) return { title: `Approfondimento · ${theme}`, content: `# ${theme}\n\nIl materiale non tratta il tema «${theme}».\n`, data: {} };
-  const material = await compress(rel, sys, `Condensa mantenendo tutto ciò che riguarda «${theme}».`, job.settings.chunkTokens * 2, 0.7, 0.8, 'dd');
+  const material = await compress(rel, sys, `Condensa mantenendo tutto ciò che riguarda «${theme}».`, Math.min(job.settings.chunkTokens * 2, Math.floor(PROMPT_CHARS / CPT)), 0.7, 0.8, 'dd');
   job.progress(0.85, 'Scrivo l\'approfondimento');
   const ext = options.external ? 'Puoi aggiungere conoscenze generali affidabili NON presenti nel materiale solo in una sezione finale «Integrazioni (fuori dal materiale)», chiaramente separata.' : 'Usa esclusivamente il materiale fornito.';
   const body = await ask('dd-final', sys, `Scrivi un APPROFONDIMENTO completo sul tema «${theme}» basato sul materiale estratto da «${title}».\nLivello di dettaglio: ${(DEPTHS[depth] || DEPTHS.dettagliato)[2]}\n` +

@@ -20,7 +20,7 @@
 // Il ponte NON salva nulla: passa la richiesta all'AI e restituisce la risposta.
 // Fare da ponte non consuma i minuti di trascrizione di Loadscribe.
 
-const VERSION = 2;
+const VERSION = 3;
 const MAX_FETCH = 15 * 1024 * 1024; // 15 MB per i file scaricati da un link
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
@@ -51,7 +51,8 @@ function providers(env, personal = {}) {
   if (env.CUSTOM_AI_URL && env.CUSTOM_AI_MODEL && !own) list.push({ name: 'Server personale', url: env.CUSTOM_AI_URL, key: env.CUSTOM_AI_KEY || '',
     models: env.CUSTOM_AI_MODEL.split(',').map((m) => m.trim()).filter(Boolean), vision: env.CUSTOM_AI_VISION === '1' });
   // Su Groq i limiti gratuiti valgono per ogni modello: se uno è al limite si passa al successivo.
-  if (env.GROQ_API_KEY) list.push({ name: 'Groq', url: GROQ_URL, key: env.GROQ_API_KEY, maxOut: 3000,
+  // tpm: token al minuto del piano gratuito (testo inviato + risposta prevista devono starci dentro)
+  if (env.GROQ_API_KEY) list.push({ name: 'Groq', url: GROQ_URL, key: env.GROQ_API_KEY, maxOut: 3000, tpm: +env.GROQ_TPM || 8000,
     models: (env.GROQ_MODELS || GROQ_DEFAULT_MODELS).split(',').map((m) => m.trim()).filter(Boolean),
     visionModels: (env.GROQ_VISION_MODEL || GROQ_DEFAULT_VISION).split(',').map((m) => m.trim()).filter(Boolean) });
   if (env.MISTRAL_API_KEY) list.push({ name: 'Mistral', url: MISTRAL_URL, key: env.MISTRAL_API_KEY,
@@ -82,8 +83,16 @@ async function callOpenAiLike(p, model, messages, maxTokens, json) {
 }
 
 /** Prova i servizi in ordine; salta i modelli al limite; restituisce la prima risposta buona. */
+/** Stima prudente dei token di un messaggio (italiano ≈ 3,3 caratteri per token; immagini a parte). */
+function estimateTokens(messages) {
+  let chars = 0;
+  for (const m of messages) chars += typeof m.content === 'string' ? m.content.length : m.content.filter((c) => c.type === 'text').reduce((n, c) => n + c.text.length, 0) + 1500 * 3.3;
+  return Math.ceil(chars / 3.3) + 60;
+}
+
 async function run(list, messages, maxTokens, json, pickModels) {
-  let retryAfter = null, last = '';
+  let retryAfter = null, last = '', tooLarge = false;
+  const inTokens = estimateTokens(messages);
   for (const p of list) {
     for (const model of pickModels(p)) {
       const id = `${p.name}:${model}:${(p.key || '').slice(-6)}`;
@@ -94,20 +103,26 @@ async function run(list, messages, maxTokens, json, pickModels) {
           return { status: 200, body: { text: stripThinking(r.response), provider: p.name, model } };
         } catch (e) { last = `${p.name}: ${e.message || e}`; break; }
       }
+      let out = Math.min(maxTokens, p.maxOut || maxTokens);
+      if (p.tpm) {
+        out = Math.min(out, p.tpm - inTokens - 250);
+        if (out < 500) { tooLarge = true; last = `${p.name}: testo troppo lungo per il limite gratuito (${inTokens} token stimati su ${p.tpm})`; break; }
+      }
       let r;
-      try { r = await callOpenAiLike(p, model, messages, Math.min(maxTokens, p.maxOut || maxTokens), json); }
+      try { r = await callOpenAiLike(p, model, messages, out, json); }
       catch (e) { last = `${p.name}: ${e.message || e}`; break; } // server non raggiungibile: passo al servizio successivo
       if (r.text !== undefined) return { status: 200, body: { text: r.text, provider: p.name, model } };
       last = `${p.name} (${model}): ${r.error}`;
       if (r.status === 429) { cool(id, r.retryAfter); retryAfter = Math.min(retryAfter ?? 1e9, r.retryAfter || 20); continue; } // limite di questo modello: provo il successivo
       if (r.status === 401 || r.status === 402 || /subscription|payment|billing/i.test(r.error)) break; // chiave sbagliata o servizio non attivo
       if ([400, 403, 404, 422].includes(r.status) && /model|access|not found|permission|tier|image|vision/i.test(r.error)) continue; // modello non disponibile: provo il successivo
-      if (r.status === 413 || /too large|context|tokens/i.test(r.error)) break; // testo troppo lungo per questo servizio
+      if (r.status === 413 || /too large|context.length|reduce your message/i.test(r.error)) { tooLarge = true; break; } // testo troppo lungo per questo servizio
       if (r.status >= 500) break;
       return { status: 400, body: { error: last } };
     }
   }
   if (retryAfter !== null) return { status: 429, body: { error: 'Limite gratuito raggiunto per ora. ' + last, retryAfter: Math.max(5, retryAfter) } };
+  if (tooLarge) return { status: 413, body: { error: 'Richiesta troppo lunga per il limite gratuito: ' + last } };
   return { status: 502, body: { error: last || 'Nessun servizio AI ha risposto' } };
 }
 

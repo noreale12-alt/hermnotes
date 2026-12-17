@@ -239,6 +239,11 @@ u.hl-link { text-decoration: underline 2px var(--hl-link); text-underline-offset
 .mindmap-box .zoom { position: sticky; left: 8px; top: 8px; display: flex; gap: 6px; padding: 8px; z-index: 2; width: fit-content; }
 .mindmap-box .zoom button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-solid); cursor: pointer; font-weight: 700; color: var(--ink); }
 .mindmap-box svg { width: calc(var(--z, 1) * 100%); min-width: calc(var(--z, 1) * 520px); max-width: none; }
+.map-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; margin: 1em 0; }
+.map-page { margin: 0; background: #fbfcfd; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.map-page svg { display: block; width: 100%; height: auto; }
+@media (max-width: 480px) { .map-pages { margin-left: -6px; margin-right: -6px; gap: 10px; } }
+@media print { .map-pages { display: block; } .map-page { break-before: page; break-inside: avoid; box-shadow: none; border: 0; } }
 .term-chip { cursor: pointer; }
 .edit-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; position: sticky; top: calc(var(--top) + 6px); z-index: 3; background: var(--surface-solid); padding: 6px; border-radius: 12px; }
 .tool { border: 1px solid var(--line); background: var(--surface-solid); border-radius: 10px; padding: 7px 10px; cursor: pointer; font-size: .88rem; min-height: 38px; color: var(--ink); }

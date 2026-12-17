@@ -94,6 +94,7 @@ Se il tuo server è spento o non risponde, il ponte passa da solo a Groq. Su un 
 | «Chiave non valida» | La chiave in Herm Notes e il segreto `HERMNOTES_KEY` devono essere identici. Ricopiala e premi **Deploy**. |
 | «Manca il segreto HERMNOTES_KEY» | Ripeti il punto 4. |
 | «You need a subscription to access this API» | Mistral non è più gratuito: elimina il segreto `MISTRAL_API_KEY` e usa solo Groq. |
+| «Request too large» / «Richiesta troppo lunga» | Il ponte è vecchio: aggiorna `cloudflare-worker.js` (versione 3). Se succede ancora, in Impostazioni scegli blocchi **Piccoli**. |
 | «Origine non autorizzata» | `ALLOWED_ORIGIN` deve essere esattamente l'indirizzo della tua app senza percorso, es. `https://TUONOME.github.io`. |
 | «manca la chiave…» | Aggiungi almeno il segreto `GROQ_API_KEY` (punto 4). |
 | «Limite gratuito raggiunto per ora» | Herm Notes aspetta e riprende da solo. Con Groq configurato succede molto meno. |

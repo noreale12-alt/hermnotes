@@ -197,10 +197,11 @@ function runsXml(runs, extra = '') {
 }
 const pXml = (inner, ppr = '') => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
 
-function imageXml(rid, n, wPx, hPx) {
-  const maxW = 6000000; // ~16,5 cm in EMU
+function imageXml(rid, n, wPx, hPx, maxW = 6000000, maxH = 0) {
+  // maxW ~16,5 cm in EMU; maxH limita l'altezza (fogli A4 della mappa)
   let cx = Math.round(wPx * 9525), cy = Math.round(hPx * 9525);
-  if (cx > maxW) { cy = Math.round(cy * maxW / cx); cx = maxW; }
+  const k = Math.min(maxW / cx, maxH ? maxH / cy : Infinity);
+  cx = Math.round(cx * k); cy = Math.round(cy * k);
   return pXml(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Immagine ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="img${n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`, '<w:jc w:val="center"/>');
 }
 
@@ -235,12 +236,16 @@ export async function toDocx(md, title, images = async () => null) {
         `<w:tr>${pad(b.head).map((c) => cell(c, true)).join('')}</w:tr>` + b.rows.map((r) => `<w:tr>${pad(r).map((c) => cell(c, false)).join('')}</w:tr>`).join('') + '</w:tbl>');
       body.push(pXml(''));
     } else if (b.type === 'chart' || b.type === 'mindmap') {
-      const img = await images(b).catch(() => null);
-      if (img) {
+      const res = await images(b).catch(() => null);
+      const list = Array.isArray(res) ? res : res ? [res] : [];
+      for (const [k, img] of list.entries()) {
         const n = media.length + 1;
         media.push({ name: `word/media/image${n}.png`, data: img.png });
-        body.push(imageXml(`rIdImg${n}`, n, img.w, img.h));
+        // ogni foglio della mappa concettuale va su una pagina A4 a sé (il primo subito sotto il titolo)
+        if (b.type === 'mindmap' && k > 0) body.push(pXml('<w:r><w:br w:type="page"/></w:r>'));
+        body.push(imageXml(`rIdImg${n}`, n, img.w, img.h, b.type === 'mindmap' ? 6100000 : 6000000, b.type === 'mindmap' ? 8600000 : 0));
       }
+      if (b.type === 'mindmap' && list.length) body.push(pXml('<w:r><w:br w:type="page"/></w:r>'));
     }
   }
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

@@ -1,5 +1,5 @@
 // Herm Notes – service worker: l'app si apre anche senza internet.
-const VERSION = 'hermnotes-v3';
+const VERSION = 'hermnotes-v4';
 const SHELL = ['./', './index.html', './style.css', './app.js', './store.js', './zip.js', './md.js', './ai.js', './extract.js',
   './visuals.js', './pdfview.js', './lscompat.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './icon-maskable-512.png', './apple-touch-icon.png'];

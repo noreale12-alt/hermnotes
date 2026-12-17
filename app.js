@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { toHtml, toDocx, plain } from './md.js';
 import { extractFile, extractUrl, MediaFileError, hashText } from './extract.js';
 import { makeBridge, KINDS, LEVELS, DEPTHS, HL_KINDS, suggestSubject, BridgeError } from './ai.js';
-import { mindmapSvg, chartSvg, svgToPng } from './visuals.js';
+import { mindmapPages, chartSvg, svgToPng } from './visuals.js';
 import { pdfViewer, highlightedPdf, canMapPdf } from './pdfview.js';
 import * as LS from './lscompat.js';
 
@@ -685,7 +685,10 @@ async function renderOutList() {
 /* ------------------------------------------------------------------ risultato */
 const visualHtml = (data) => ({
   chart: (i) => { const c = data?.charts?.[i]; return c ? `<figure class="visual">${chartSvg(c).svg}</figure>` : ''; },
-  mindmap: () => data?.tree ? `<div class="visual mindmap-box"><div class="zoom"><button data-z="-1" aria-label="Riduci">−</button><button data-z="1" aria-label="Ingrandisci">+</button></div>${mindmapSvg(data.tree).svg}</div>` : '',
+  mindmap: () => {
+    const pages = data?.tree ? mindmapPages(data.tree) : [];
+    return pages.length ? `<div class="map-pages">${pages.map((p) => `<figure class="map-page">${p.svg}</figure>`).join('')}</div>` : '';
+  },
 });
 async function openOutput(id, push = true) {
   const o = await store.get('outputs', id);
@@ -822,7 +825,7 @@ function standaloneHtml(title, content, data) {
   const css = `body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.7;color:#2f3a4d;max-width:860px;margin:2rem auto;padding:0 1rem;background:#fff}
 h1{border-bottom:2px solid #e1e8f1;padding-bottom:.3em}h2{color:#4d6584}mark.hl-key{background:#f4e6b0}mark.hl-def{background:#d3e8db}u.hl-link{text-decoration:underline 2px #7d97b5}
 table{border-collapse:collapse}td,th{border:1px solid #d9e1ea;padding:6px 9px}th{background:#e1e8f1}blockquote{border-left:4px solid #a9c1d6;margin:1em 0;padding:.4em 1em;background:#f4f7fa}
-.visual svg{width:100%;height:auto}.unsure{background:#f1e2bd;border-radius:4px;padding:0 .2em;font-size:.85em}@page{size:A4;margin:18mm}`;
+.visual svg{width:100%;height:auto}.map-page{margin:1em auto;max-width:560px;border:1px solid #d9e1ea;border-radius:10px;overflow:hidden}.map-page svg{display:block;width:100%;height:auto}@media print{.map-page{break-before:page;break-inside:avoid;border:0;max-width:none}}.unsure{background:#f1e2bd;border-radius:4px;padding:0 .2em;font-size:.85em}@page{size:A4;margin:18mm}`;
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>${toHtml(content, visualHtml(data))}</body></html>`;
 }
 function printHtml(html) {
@@ -843,18 +846,40 @@ $('#exportBtn').addEventListener('click', () => {
     ['md', '📝', 'Markdown', 'Testo semplice con formattazione'],
     o.kind === 'quiz' && ['csv', '🗂️', 'Flashcard per Anki (.csv)', ''],
     ['copy', '📋', 'Copia il testo', ''],
-    navigator.share && ['share', '📤', 'Condividi', 'Invia il file Word con un\'altra app'],
+    navigator.share && ['share', '📤', 'Condividi', 'Invia gli appunti con WhatsApp, email, Drive…'],
   ].filter(Boolean);
   $('#exportList').innerHTML = items.map(([k, e, t, s]) => `<button class="list-item" data-x="${k}"><span>${e}</span><div class="grow"><b>${t}</b>${s ? `<span class="sub">${s}</span>` : ''}</div></button>`).join('');
-  $$('#exportList [data-x]').forEach((b) => b.addEventListener('click', () => exportAs(b.dataset.x)));
+  $$('#exportList [data-x]').forEach((b) => b.addEventListener('click', () => (b.dataset.x === 'share' ? shareNow() : exportAs(b.dataset.x))));
   openSheet('exportSheet');
 });
 async function docxBlob() {
   const data = state.out.data;
   const bytes = await toDocx($('#editor').value, state.out.title, async (b) =>
     b.type === 'chart' && data?.charts?.[b.index] ? svgToPng(chartSvg(data.charts[b.index]))
-      : b.type === 'mindmap' && data?.tree ? svgToPng(mindmapSvg(data.tree), 1.6) : null);
+      : b.type === 'mindmap' && data?.tree ? Promise.all(mindmapPages(data.tree).map((p) => svgToPng(p, 3))) : null);
   return new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
+/**
+ * Condividi: deve partire SUBITO dal tocco (il browser blocca la condivisione se prima si aspetta qualcosa)
+ * e su Android Chrome non permette di condividere file Word: si condivide la pagina HTML (si apre ovunque,
+ * con evidenziazioni, mappe e grafici), oppure il testo se i file non sono ammessi.
+ */
+function shareNow() {
+  const o = state.out;
+  const content = $('#editor').value;
+  closeSheets();
+  const html = new File([standaloneHtml(o.title, content, o.data)], safe(o.title) + '.html', { type: 'text/html' });
+  const withFile = navigator.canShare?.({ files: [html] });
+  logInfo(`Condivisione: ${withFile ? 'file HTML' : 'solo testo'} · ${html.size} byte`);
+  navigator.share(withFile ? { files: [html], title: o.title } : { title: o.title, text: plain(content).slice(0, 60000) })
+    .then(() => logInfo('Condivisione completata'))
+    .catch((e) => {
+      if (e.name === 'AbortError') return logInfo('Condivisione annullata');
+      logError('Condivisione non riuscita:', e);
+      toast('Condivisione non riuscita: scarico il file, così puoi inviarlo dall\'app File.', 5000);
+      download(html, html.name);
+    });
+  saveOut(true).catch(() => {});
 }
 async function exportAs(k) {
   const o = state.out;
@@ -882,10 +907,6 @@ async function exportAs(k) {
       const bytes = await highlightedPdf(f.blob, state.doc, o.data.spans, (m) => job.progress(null, m));
       job.done();
       download(new Blob([bytes], { type: 'application/pdf' }), safe(state.doc.title) + ' - evidenziato.pdf');
-    } else if (k === 'share') {
-      const file = new File([await docxBlob()], safe(o.title) + '.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: o.title });
-      else await navigator.share({ title: o.title, text: plain(o.content) });
     }
     logInfo('Esportato', k);
   } catch (e) { if (e.name !== 'AbortError') fail(`Esportazione «${k}» non riuscita: ` + e.message, e); }
@@ -930,7 +951,7 @@ $('#testBridge').addEventListener('click', async () => {
     const d = await bridge.status();
     const p = d.providers || {};
     const list = [p.custom && 'Server personale', p.groq && 'Groq', p.mistral && (p.groq ? 'Mistral (riserva)' : 'Mistral'), p.cloudflare && 'AI di Cloudflare (ultima riserva)'].filter(Boolean);
-    const old = !d.version || d.version < 2 ? ' ⚠️ Il ponte è della versione precedente: incolla su Cloudflare il nuovo cloudflare-worker.js per avere foto e scritte a mano con Groq e risposte più veloci.' : '';
+    const old = !d.version || d.version < 3 ? ' ⚠️ Il ponte è di una versione precedente: aggiorna cloudflare-worker.js su Cloudflare (o su GitHub, se hai l\'aggiornamento automatico). La nuova versione evita gli errori «Request too large» di Groq.' : '';
     $('#bridgeInfo').textContent = list.length ? `Collegato ✓ Servizi attivi: ${list.join(', ')}${p.vision ? ' · lettura foto attiva' : ''}${d.personal ? ' · con le tue chiavi personali' : ''}.${old}` : 'Il ponte risponde, ma manca la chiave gratuita di Groq (GROQ_API_KEY): vedi CLOUDFLARE.md.';
     updatePill(list.length > 0);
     // Solo Groq gratuito: 8.000 token al minuto per modello → blocchi piccoli, una richiesta alla volta

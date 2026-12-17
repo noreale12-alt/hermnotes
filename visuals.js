@@ -160,3 +160,82 @@ export async function svgToPng({ svg, w, h }, scale = 2) {
     return { png: new Uint8Array(await blob.arrayBuffer()), w, h };
   } finally { URL.revokeObjectURL(url); }
 }
+
+/* ------------------------------------------------------------------ mappa concettuale a fogli A4 */
+// Ogni foglio ha proporzioni A4 verticali e caratteri di grandezza fissa: niente mappa enorme rimpicciolita.
+// Foglio 1: panoramica (argomento centrale + rami principali). Poi un foglio per ramo, che continua se serve.
+const PAGE_W = 420, PAGE_H = Math.round(420 * 1.414), MP = 18, IND = 24, GAP = 8;
+const BRANCH_FILL = ['#7d97b5', '#7faea4', '#9b98c6', '#b09cc0', '#86b0bb', '#8c9fb8', '#a3a98f', '#b5a08c'];
+const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k)); return `rgb(${c.join(',')})`; };
+
+function rowsOf(node, depth, branch, out, max = 4) {
+  out.push({ name: String(node.name || '…'), depth, branch });
+  if (depth < max) for (const c of node.children || []) rowsOf(c, depth + 1, branch, out, max);
+  return out;
+}
+
+function layoutRows(rows, pageTitle) {
+  const pages = [];
+  let cur = null, y = 0;
+  const newPage = (cont) => {
+    cur = { rows: [], title: pageTitle + (cont ? ' (continua)' : '') };
+    pages.push(cur);
+    y = MP + 30;
+  };
+  newPage(false);
+  for (const r of rows) {
+    const fs = r.depth === 0 ? 17 : r.depth === 1 ? 15 : 14;
+    const x = MP + r.depth * IND;
+    const maxW = PAGE_W - x - MP;
+    const cw = fs * (r.depth === 0 && r.branch < 0 ? 0.7 : 0.56); // il titolo centrale è in maiuscolo: lettere più larghe
+    const lines = wrap(r.name, Math.max(10, Math.floor((maxW - 22) / cw)), 4);
+    const w = Math.min(maxW, Math.max(...lines.map((l) => l.length)) * cw + 22);
+    const h = lines.length * fs * 1.28 + 14;
+    if (y + h > PAGE_H - MP && cur.rows.length) newPage(true);
+    cur.rows.push({ ...r, x, y, w, h, fs, lines });
+    y += h + GAP;
+  }
+  return pages;
+}
+
+function drawPage(page, index, total) {
+  const parts = [`<rect width="${PAGE_W}" height="${PAGE_H}" fill="#fbfcfd"/>`,
+    `<text x="${MP}" y="${MP + 10}" font-size="11" fill="${MUTED}" ${FONT}>${esc(page.title)}</text>`,
+    `<text x="${PAGE_W - MP}" y="${MP + 10}" text-anchor="end" font-size="11" fill="${MUTED}" ${FONT}>${index + 1} / ${total}</text>`];
+  const last = [];
+  page.rows.forEach((r) => {
+    const col = BRANCH_FILL[r.branch % BRANCH_FILL.length];
+    const parent = r.depth > 0 ? last[r.depth - 1] : null;
+    if (r.depth > 0) {
+      const px = (parent ? parent.x : MP + (r.depth - 1) * IND) + 11;
+      const py = parent ? parent.y + parent.h : MP + 22;
+      const my = r.y + r.h / 2;
+      parts.push(`<path d="M${px},${py} V${my - 6} Q${px},${my} ${px + 6},${my} H${r.x}" fill="none" stroke="${col}" stroke-opacity=".75" stroke-width="1.8"/>`);
+    }
+    last[r.depth] = r; last.length = r.depth + 1;
+    const root = r.depth === 0, isMain = r.depth === 1 && r.branch >= 0;
+    const fill = root ? (r.branch < 0 ? '#dfe7f0' : tint(col, 0.55)) : tint(col, r.depth === 1 ? 0.78 : 0.9);
+    const stroke = r.branch < 0 && root ? '#5b7290' : col;
+    parts.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${root ? 12 : 9}" fill="${fill}" stroke="${stroke}" stroke-width="${root || isMain ? 2 : 1.3}"/>`);
+    r.lines.forEach((l, i) => parts.push(`<text x="${r.x + 11}" y="${r.y + 7 + r.fs * (1.28 * i + 1) - 2}" font-size="${r.fs}" font-weight="${root ? 700 : r.depth === 1 ? 620 : 450}" fill="${INK}" ${FONT}>${esc(root && r.branch < 0 ? l.toUpperCase() : l)}</text>`));
+  });
+  // il foglio si ferma dove finisce la mappa: niente spazio vuoto sui fogli corti
+  const end = page.rows.at(-1);
+  const H = Math.min(PAGE_H, Math.ceil(end ? end.y + end.h + MP : PAGE_H));
+  parts[0] = `<rect width="${PAGE_W}" height="${H}" fill="#fbfcfd"/>`;
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE_W} ${H}" width="${PAGE_W}" height="${H}" role="img" aria-label="${esc(page.title)}">${parts.join('')}</svg>`, h: H };
+}
+
+/** Restituisce i fogli della mappa: [{ svg, w, h, label }]. */
+export function mindmapPages(tree) {
+  if (!tree) return [];
+  const kids = (tree.children || []).filter(Boolean);
+  // panoramica: argomento centrale (colore neutro) e rami principali, ognuno col suo colore
+  const overview = [{ name: tree.name, depth: 0, branch: -1 }, ...kids.map((k, i) => ({ name: k.name, depth: 1, branch: i }))];
+  const pages = layoutRows(overview, `Panoramica · ${tree.name}`);
+  kids.forEach((k, i) => {
+    if (!(k.children || []).length) return; // ramo senza dettagli: basta la panoramica
+    pages.push(...layoutRows(rowsOf(k, 0, i, []), k.name));
+  });
+  return pages.map((p, i) => { const d = drawPage(p, i, pages.length); return { svg: d.svg, w: PAGE_W, h: d.h, label: p.title }; });
+}
