@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6edf4"/><stop offset=".6" stop-color="#cfdae6"/><stop offset="1" stop-color="#c3c6de"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef2f7"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#sky)"/>
+  <!-- nuvole sullo sfondo -->
+  <g fill="#ffffff" opacity=".75" filter="url(#soft)">
+    <ellipse cx="150" cy="120" rx="95" ry="38"/><ellipse cx="205" cy="102" rx="60" ry="40"/>
+    <ellipse cx="400" cy="420" rx="90" ry="34"/>
+  </g>
+  <!-- foglio di appunti -->
+  <rect x="104" y="128" width="262" height="288" rx="38" fill="url(#page)" stroke="#4d6584" stroke-width="22"/>
+  <path d="M104 196 H366" stroke="#4d6584" stroke-width="22"/>
+  <g stroke-linecap="round" stroke-width="22">
+    <path d="M154 254 H174 M218 254 H318" stroke="#7d97b5"/>
+    <path d="M154 310 H174 M218 310 H318" stroke="#7d97b5"/>
+    <path d="M154 366 H174 M218 366 H272" stroke="#a8a6cf"/>
+  </g>
+  <!-- matita -->
+  <g transform="rotate(45 372 366)">
+    <rect x="344" y="226" width="56" height="190" rx="14" fill="#e9eef5" stroke="#34415a" stroke-width="20" stroke-linejoin="round"/>
+    <path d="M344 270 H400" stroke="#34415a" stroke-width="20"/>
+    <path d="M344 416 L372 466 L400 416 Z" fill="#a8a6cf" stroke="#34415a" stroke-width="20" stroke-linejoin="round"/>
+  </g>
+</svg>

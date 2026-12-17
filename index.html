@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9eef4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171d28" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Riassunti, schemi, mappe, quiz ed evidenziatore per studiare qualsiasi materiale.">
+  <title>Herm Notes</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <header class="topbar">
+    <button class="icon-btn only-narrow" id="treeBtn" aria-label="Materie"><svg><use href="#i-menu"/></svg></button>
+    <a class="brand" href="#" id="brand"><img src="icon.svg" alt="" width="30" height="30"><span>Herm Notes</span></a>
+    <label class="search"><svg><use href="#i-search"/></svg><input type="search" id="search" placeholder="Cerca nei materiali e negli appunti"></label>
+    <button class="chip status" id="bridgePill" data-open="settings" title="Ponte AI">AI non collegata</button>
+  </header>
+
+  <nav class="rail" aria-label="Navigazione">
+    <button class="nav" data-nav="library"><svg><use href="#i-books"/></svg><span>Libreria</span></button>
+    <button class="nav" data-nav="subjects"><svg><use href="#i-folders"/></svg><span>Materie</span></button>
+    <button class="nav add" data-open-sheet="addSheet"><svg><use href="#i-plus"/></svg><span>Aggiungi</span></button>
+    <button class="nav" data-nav="settings"><svg><use href="#i-gear"/></svg><span>Impostazioni</span></button>
+  </nav>
+
+  <aside class="tree" id="tree" aria-label="Materie e schede">
+    <div class="tree-head"><b>Materie</b><button class="link" id="treeAdd">+ Materia</button></div>
+    <div id="treeList"></div>
+  </aside>
+
+  <main id="main">
+    <!-- ================= LIBRERIA ================= -->
+    <section class="screen active" id="library">
+      <div class="screen-head">
+        <div><h1 id="libTitle">Tutti i materiali</h1><p class="muted" id="libSub"></p></div>
+        <div class="row">
+          <button class="btn ghost hidden" id="studyAll">Studia tutto insieme</button>
+          <button class="btn primary" data-open-sheet="addSheet"><svg><use href="#i-plus"/></svg>Aggiungi</button>
+        </div>
+      </div>
+      <div class="chips-row" id="subjectChips"></div>
+      <div class="cards" id="docList"></div>
+      <div class="empty hidden" id="libEmpty">
+        <img src="icon.svg" alt="" width="72" height="72">
+        <h2>La tua libreria è vuota</h2>
+        <p>Carica un PDF, un documento Word, delle slide, una foto degli appunti o un link: Herm Notes lo legge tutto, dalla prima all'ultima pagina.</p>
+        <button class="btn primary" data-open-sheet="addSheet">Aggiungi il primo materiale</button>
+      </div>
+    </section>
+
+    <!-- ================= DOCUMENTO ================= -->
+    <section class="screen" id="doc">
+      <div class="screen-head">
+        <button class="icon-btn" data-back aria-label="Indietro"><svg><use href="#i-back"/></svg></button>
+        <div class="grow"><input class="title-input" id="docTitle" aria-label="Titolo"><p class="muted" id="docMeta"></p></div>
+        <button class="icon-btn" id="docMenuBtn" aria-label="Altro"><svg><use href="#i-more"/></svg></button>
+      </div>
+      <div class="pane-tabs" id="docTabs">
+        <button class="ptab active" data-pane="study">Studia</button>
+        <button class="ptab" data-pane="results">Risultati <span class="count" id="resCount"></span></button>
+        <button class="ptab" data-pane="original">Originale</button>
+      </div>
+      <div class="split" id="docSplit">
+        <div class="pane original-pane" data-pane="original">
+          <div class="pane-title">Originale</div>
+          <div id="docOriginal" class="original"></div>
+        </div>
+        <div class="pane" data-pane="study">
+          <div class="card">
+            <h2>Cosa vuoi ottenere?</h2>
+            <div class="kinds" id="kindGrid"></div>
+            <p class="hint" id="kindHint"></p>
+            <div class="form-grid">
+              <label>Livello di studio<select id="optLevel"></select></label>
+              <label data-for="depth">Dettaglio<select id="optDepth"></select></label>
+              <label data-for="density">Quanto evidenziare<select id="optDensity">
+                <option value="leggero">Leggero</option><option value="medio" selected>Medio</option><option value="intenso">Intenso</option></select></label>
+              <label>Lingua<select id="optLang"><option value="it">Italiano</option><option value="auto">Come il testo</option><option value="en">English</option></select></label>
+              <label data-for="theme" class="wide">Tema<input id="optTheme" list="themeList" placeholder="Scrivi o scegli un tema"><datalist id="themeList"></datalist></label>
+              <label data-for="focus" class="wide">Punta su (facoltativo)<input id="optFocus" placeholder="es. date ed eventi, formule, autori"></label>
+              <label data-for="pmode">Correzione<select id="optPMode"><option value="correggi">Correggi e riscrivi il testo</option><option value="segnala">Solo segnala gli errori</option></select></label>
+              <label data-for="count">Numero di domande<input id="optCount" type="number" min="5" max="200" placeholder="automatico"></label>
+            </div>
+            <div class="checks" data-for="qtypes">
+              <label><input type="checkbox" class="qtype" value="mc" checked> Scelta multipla</label>
+              <label><input type="checkbox" class="qtype" value="tf" checked> Vero/falso</label>
+              <label><input type="checkbox" class="qtype" value="open" checked> Aperte</label>
+              <label><input type="checkbox" class="qtype" value="card" checked> Flashcard</label>
+            </div>
+            <div class="checks" data-for="hkinds">
+              <label><input type="checkbox" class="hkind" value="key" checked> <mark class="hl-key">Frasi chiave</mark></label>
+              <label><input type="checkbox" class="hkind" value="def" checked> <mark class="hl-def">Definizioni</mark></label>
+              <label><input type="checkbox" class="hkind" value="term" checked> <strong>Parole chiave</strong></label>
+              <label><input type="checkbox" class="hkind" value="link" checked> <u class="hl-link">Collegamenti</u></label>
+              <label><input type="checkbox" id="optThread" checked> Filo logico in fondo</label>
+            </div>
+            <div class="checks" data-for="external"><label><input type="checkbox" id="optExternal"> Integra con conoscenze esterne (separate e segnalate)</label></div>
+            <div class="checks" data-for="createTopics"><label><input type="checkbox" id="optCreateTopics" checked> Crea una scheda per ogni argomento</label></div>
+            <div class="row wrap">
+              <button class="btn primary big" id="runBtn"><svg><use href="#i-spark"/></svg>Genera</button>
+              <button class="btn ghost" id="themesBtn">Trova i temi</button>
+            </div>
+          </div>
+        </div>
+        <div class="pane" data-pane="results">
+          <div class="card"><h2>Risultati salvati</h2><div id="outList" class="list"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RISULTATO ================= -->
+    <section class="screen" id="output">
+      <div class="screen-head">
+        <button class="icon-btn" data-back aria-label="Indietro"><svg><use href="#i-back"/></svg></button>
+        <div class="grow"><input class="title-input" id="outTitle" aria-label="Titolo"><p class="muted" id="outMeta"></p></div>
+        <button class="btn primary" id="exportBtn"><svg><use href="#i-download"/></svg><span class="hide-xs">Esporta</span></button>
+      </div>
+      <div class="pane-tabs" id="outTabs">
+        <button class="ptab active" data-mode="read">Leggi</button>
+        <button class="ptab" data-mode="edit">Modifica</button>
+        <button class="ptab hidden" data-mode="quiz">Allenati</button>
+        <button class="ptab hidden" data-mode="original">Originale</button>
+      </div>
+      <div class="chips-row hidden" id="termChips"></div>
+      <div class="toggles hidden" id="hlToggles">
+        <label><input type="checkbox" data-hl="key" checked><mark class="hl-key">Frasi chiave</mark></label>
+        <label><input type="checkbox" data-hl="def" checked><mark class="hl-def">Definizioni</mark></label>
+        <label><input type="checkbox" data-hl="term" checked><strong>Parole</strong></label>
+        <label><input type="checkbox" data-hl="link" checked><u class="hl-link">Collegamenti</u></label>
+        <label><input type="checkbox" id="dimOthers"> Attenua il resto</label>
+      </div>
+      <div class="split" id="outSplit">
+        <div class="pane original-pane" data-mode="original"><div class="pane-title">Originale</div><div id="outOriginal" class="original"></div></div>
+        <div class="pane" data-mode="read"><article class="card prose" id="reader"></article></div>
+        <div class="pane" data-mode="edit">
+          <div class="card">
+            <div class="edit-tools">
+              <button class="tool" data-wrap='<mark class="hl-key">|</mark>'><mark class="hl-key">Evidenzia</mark></button>
+              <button class="tool" data-wrap='<mark class="hl-def">|</mark>'><mark class="hl-def">Definizione</mark></button>
+              <button class="tool" data-wrap="**|**"><b>Grassetto</b></button>
+              <button class="tool" data-wrap="*|*"><i>Corsivo</i></button>
+              <button class="tool" data-wrap='<u class="hl-link">|</u>'><u>Sottolinea</u></button>
+              <button class="tool" data-line="## ">Titolo</button>
+              <button class="tool" data-line="- ">Elenco</button>
+              <button class="btn small primary" id="saveOut">Salva</button>
+            </div>
+            <div class="editor-wrap"><textarea id="editor" spellcheck="true"></textarea><div class="prose live" id="live"></div></div>
+          </div>
+        </div>
+        <div class="pane" data-mode="quiz"><div class="card" id="quizBox"></div></div>
+      </div>
+    </section>
+
+    <!-- ================= MATERIE ================= -->
+    <section class="screen" id="subjects">
+      <div class="screen-head"><div><h1>Materie e schede</h1><p class="muted">Dividi il materiale per materia e, dentro ogni materia, in schede per argomento.</p></div>
+        <button class="btn primary" id="newSubject"><svg><use href="#i-plus"/></svg>Materia</button></div>
+      <div id="subjectCards" class="cards"></div>
+    </section>
+
+    <!-- ================= IMPOSTAZIONI ================= -->
+    <section class="screen" id="settings">
+      <div class="screen-head"><div><h1>Impostazioni</h1></div></div>
+      <div class="settings-grid">
+        <div class="card">
+          <h2>Ponte AI (Cloudflare)</h2>
+          <p class="muted">Il ponte collega Herm Notes all'AI gratuita (Mistral, con Groq di riserva). Non consuma i minuti di trascrizione di Loadscribe. La guida è in <b>CLOUDFLARE.md</b>.</p>
+          <label class="field">Indirizzo del tuo ponte<input type="url" id="bridgeUrl" placeholder="https://hermnotes.tuonome.workers.dev" autocomplete="off"></label>
+          <label class="field">Chiave segreta<input id="bridgeKey" class="mono" placeholder="genera o incolla la chiave" autocomplete="off" spellcheck="false"></label>
+          <div class="row wrap">
+            <button class="btn ghost small" id="genKey">Genera chiave</button>
+            <button class="btn ghost small" id="copyKey">Copia chiave</button>
+            <button class="btn primary small" id="testBridge">Prova collegamento</button>
+          </div>
+          <p class="note" id="bridgeInfo"></p>
+          <details class="personal">
+            <summary>Chiavi personali (se più persone usano lo stesso ponte)</summary>
+            <p class="muted">Se inserisci qui le <b>tue</b> chiavi, l'AI usa il <b>tuo</b> account Mistral/Groq e i <b>tuoi</b> limiti gratuiti, separati da quelli degli altri. Restano solo in questo dispositivo.</p>
+            <label class="field">La tua chiave Mistral<input id="mistralKey" class="mono" type="password" placeholder="facoltativa" autocomplete="off" spellcheck="false"></label>
+            <label class="field">La tua chiave Groq<input id="groqKey" class="mono" type="password" placeholder="facoltativa" autocomplete="off" spellcheck="false"></label>
+          </details>
+        </div>
+        <div class="card">
+          <h2>Loadscribe</h2>
+          <p class="muted">Per lezioni, audio e video usa Loadscribe, poi tocca <b>Studia</b>: la trascrizione arriva qui con minutaggi e segni [?].</p>
+          <label class="field">Indirizzo di Loadscribe<input type="url" id="lsUrl" placeholder="https://tuonome.github.io/loadscribe/" autocomplete="off"></label>
+          <div class="row wrap"><button class="btn ghost small" id="openLs">Apri Loadscribe</button><button class="btn ghost small" id="lsArchiveBtn">Importa dall'archivio di Loadscribe</button></div>
+        </div>
+        <div class="card">
+          <h2>Elaborazione</h2>
+          <label class="field">Dimensione dei blocchi<select id="chunkSel">
+            <option value="3500">Piccoli · più dettaglio, più richieste</option>
+            <option value="5000">Medi · consigliato</option>
+            <option value="9000">Grandi · meno richieste</option></select></label>
+          <label class="field">Richieste contemporanee<select id="parallelSel">
+            <option value="1">1 · più lento, quasi mai fermo per i limiti</option>
+            <option value="2">2 · consigliato</option>
+            <option value="3">3 · più veloce</option></select></label>
+          <button class="btn ghost small" id="clearCache">Svuota la memoria delle elaborazioni</button>
+        </div>
+        <div class="card">
+          <h2>I tuoi dati</h2>
+          <p class="muted" id="storageInfo">Tutto resta nel dispositivo.</p>
+          <div class="row wrap">
+            <button class="btn ghost small" id="backupBtn">Salva una copia di sicurezza</button>
+            <label class="btn ghost small">Ripristina una copia<input type="file" id="restoreInput" accept=".json,.hermnotes" hidden></label>
+            <button class="btn ghost small" id="logBtn">Registro errori</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOGLI ================= -->
+  <div class="scrim" id="scrim"></div>
+
+  <div class="sheet" id="addSheet" role="dialog" aria-label="Aggiungi materiale">
+    <div class="grab"></div><h3>Aggiungi materiale</h3>
+    <div class="add-grid">
+      <label class="add-tile"><input type="file" id="fileInput" multiple hidden><svg><use href="#i-file"/></svg><b>File</b><small>PDF, Word, slide, Excel, foto…</small></label>
+      <button class="add-tile" data-open-sheet="linkSheet"><svg><use href="#i-link"/></svg><b>Link</b><small>Pagina web o file online</small></button>
+      <button class="add-tile" data-open-sheet="textSheet"><svg><use href="#i-text"/></svg><b>Testo</b><small>Incolla appunti</small></button>
+      <button class="add-tile" id="addFromLs"><svg><use href="#i-wave"/></svg><b>Audio e video</b><small>Con Loadscribe</small></button>
+      <label class="add-tile"><input type="file" id="cameraInput" accept="image/*" capture="environment" hidden><svg><use href="#i-camera"/></svg><b>Foto</b><small>Scatta agli appunti</small></label>
+    </div>
+    <div class="form-grid">
+      <label>Materia<select id="addSubject"></select></label>
+      <label>Scheda<select id="addTopic"></select></label>
+    </div>
+    <label class="check-line"><input type="checkbox" id="autoClassify"> Scegli tu la materia (AI)</label>
+  </div>
+
+  <div class="sheet" id="linkSheet" role="dialog" aria-label="Aggiungi link">
+    <div class="grab"></div><h3>Aggiungi link</h3>
+    <textarea id="urlInput" rows="4" placeholder="Un link per riga: articoli, pagine di Wikipedia, PDF online…"></textarea>
+    <p class="note">Per video di YouTube e podcast usa Loadscribe (versione online), poi tocca «Studia».</p>
+    <div class="row end"><button class="btn ghost" data-close>Annulla</button><button class="btn primary" id="addUrls">Aggiungi</button></div>
+  </div>
+
+  <div class="sheet" id="textSheet" role="dialog" aria-label="Incolla testo">
+    <div class="grab"></div><h3>Incolla testo</h3>
+    <input id="pasteTitle" placeholder="Titolo">
+    <textarea id="pasteText" rows="8" placeholder="Incolla qui appunti o testo…"></textarea>
+    <div class="row end"><button class="btn ghost" data-close>Annulla</button><button class="btn primary" id="addPaste">Aggiungi</button></div>
+  </div>
+
+  <div class="sheet" id="importSheet" role="dialog" aria-label="Importa da Loadscribe">
+    <div class="grab"></div><h3>Da Loadscribe</h3>
+    <p id="importInfo"></p>
+    <div class="form-grid"><label>Materia<select id="impSubject"></select></label><label>Scheda<select id="impTopic"></select></label></div>
+    <div class="row end"><button class="btn ghost" data-close>Annulla</button><button class="btn primary" id="importOk">Aggiungi alla libreria</button></div>
+  </div>
+
+  <div class="sheet tall" id="lsArchiveSheet" role="dialog" aria-label="Archivio di Loadscribe">
+    <div class="grab"></div><h3>Archivio di Loadscribe</h3><div id="lsArchiveList" class="list"></div>
+  </div>
+
+  <div class="sheet" id="exportSheet" role="dialog" aria-label="Esporta">
+    <div class="grab"></div><h3>Esporta</h3>
+    <div class="list" id="exportList"></div>
+  </div>
+
+  <div class="sheet" id="docMenu" role="dialog" aria-label="Documento">
+    <div class="grab"></div><h3>Documento</h3>
+    <div class="form-grid"><label>Materia<select id="docSubject"></select></label><label>Scheda<select id="docTopic"></select></label></div>
+    <div class="list" id="docActions"></div>
+  </div>
+
+  <div class="sheet" id="subjectSheet" role="dialog" aria-label="Materia">
+    <div class="grab"></div><h3 id="subjectSheetTitle">Nuova materia</h3>
+    <label class="field">Nome<input id="subName" placeholder="es. Storia, Anatomia, Diritto privato"></label>
+    <label class="field">Livello di studio<select id="subLevel"></select></label>
+    <div class="swatches" id="subColors"></div>
+    <div class="row end"><button class="btn ghost danger hidden" id="subDelete">Elimina</button><button class="btn primary" id="subSave">Salva</button></div>
+  </div>
+
+  <div class="sheet tall" id="logSheet" role="dialog" aria-label="Registro errori">
+    <div class="grab"></div><h3>Registro errori</h3>
+    <p class="muted"><span id="logCount"></span> · Contiene dispositivo, impostazioni (mai le chiavi), ogni lettura, elaborazione, richiesta all'AI ed errore con i dettagli tecnici.</p>
+    <label class="check-line"><input type="checkbox" id="logOnlyErr"> Mostra solo errori e avvisi</label>
+    <pre id="logBox" class="log"></pre>
+    <div class="row end wrap"><button class="btn ghost danger" id="logClear">Svuota</button><button class="btn ghost" id="logSave">Salva come file</button><button class="btn primary" id="logCopy">Copia tutto</button></div>
+  </div>
+
+  <div class="jobs" id="jobs"></div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM11 4h4v16h-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 5l3 .8-3.6 14.6-3-.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-folders" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="18.5" r="1.8" fill="currentColor"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/><circle cx="18.5" cy="18" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h7M9 17h5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6h14M5 10h14M5 14h10M5 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  </svg>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
