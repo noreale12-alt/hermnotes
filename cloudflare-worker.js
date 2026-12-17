@@ -20,7 +20,7 @@
 // Il ponte NON salva nulla: passa la richiesta all'AI e restituisce la risposta.
 // Fare da ponte non consuma i minuti di trascrizione di Loadscribe.
 
-const VERSION = 3;
+const VERSION = 3; // 3.1: corretto il controllo sulle risposte brevi
 const MAX_FETCH = 15 * 1024 * 1024; // 15 MB per i file scaricati da un link
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
@@ -105,8 +105,10 @@ async function run(list, messages, maxTokens, json, pickModels) {
       }
       let out = Math.min(maxTokens, p.maxOut || maxTokens);
       if (p.tpm) {
-        out = Math.min(out, p.tpm - inTokens - 250);
-        if (out < 500) { tooLarge = true; last = `${p.name}: testo troppo lungo per il limite gratuito (${inTokens} token stimati su ${p.tpm})`; break; }
+        // spazio rimasto per la risposta dentro il limite al minuto (testo inviato + risposta)
+        const room = p.tpm - inTokens - 250;
+        if (room < Math.min(out, 500)) { tooLarge = true; last = `${p.name}: testo troppo lungo per il limite gratuito (${inTokens} token stimati su ${p.tpm})`; break; }
+        out = Math.min(out, room);
       }
       let r;
       try { r = await callOpenAiLike(p, model, messages, out, json); }
