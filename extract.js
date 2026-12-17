@@ -59,11 +59,12 @@ async function ocrOrVision(canvasOrBlob, ctx) {
   } catch (e) { ctx.log?.('Lettura con la vista AI non riuscita: ' + e.message); return text; }
 }
 async function toDataUrl(src) {
+  // sempre al massimo 1600 px per lato: immagini leggere, invio veloce e dentro i limiti di Groq
+  const bmp = src instanceof HTMLCanvasElement ? src : await createImageBitmap(src);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   let canvas = src;
-  if (!(src instanceof HTMLCanvasElement)) {
-    const bmp = await createImageBitmap(src);
+  if (!(src instanceof HTMLCanvasElement) || k < 1) {
     canvas = document.createElement('canvas');
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
     canvas.width = Math.round(bmp.width * k); canvas.height = Math.round(bmp.height * k);
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
   }

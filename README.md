@@ -1,6 +1,6 @@
 # 🌫️ Herm Notes
 
-App **gratuita** per studiare qualsiasi materiale: **riassunti, schemi con mappa concettuale, evidenziatore, domande e quiz, approfondimenti, grafici e correzione degli errori**. Funziona su **Android, iPhone, tablet e computer**, in verticale e in orizzontale. Niente abbonamenti, niente server da pagare: l'app sta su GitHub Pages e i tuoi materiali restano **nel tuo dispositivo**.
+App **gratuita** per studiare qualsiasi materiale: **riassunti, schemi con mappa concettuale, evidenziatore, domande e quiz, approfondimenti, grafici e correzione degli errori**. Funziona su **Android, iPhone, tablet e computer**, in verticale e in orizzontale. Niente abbonamenti, niente server da pagare: l'app sta su GitHub Pages, l'AI gratuita è Groq e i tuoi materiali restano **nel tuo dispositivo**.
 
 Lavora insieme a **[Loadscribe](../loadscribe/)**: trascrivi una lezione o un video con Loadscribe, tocca **Studia** e la trascrizione arriva in Herm Notes con minutaggi e segni [?].
 
@@ -26,7 +26,7 @@ Segui **GUIDA.md**: pubblicazione su GitHub Pages, installazione e creazione del
 
 ## Privacy
 - Materiali, appunti e risultati restano nel dispositivo (archivio del browser). Fai ogni tanto **Impostazioni → Salva una copia di sicurezza**.
-- All'AI vengono inviati solo i pezzi di testo da elaborare, attraverso il **tuo** ponte. Nel piano gratuito di Mistral le richieste possono essere usate per migliorare i modelli.
+- All'AI (Groq; facoltativi Mistral o un server AI tuo) vengono inviati solo i pezzi di testo da elaborare, attraverso il **tuo** ponte, che non salva nulla. Groq non addestra i modelli con i tuoi testi e con **Zero Data Retention** non li conserva.
 - Il passaggio da Loadscribe avviene nel dispositivo: la trascrizione viaggia nella parte dell'indirizzo dopo il `#`, che non viene inviata a nessun server.
 
 ## File
@@ -43,5 +43,6 @@ Segui **GUIDA.md**: pubblicazione su GitHub Pages, installazione e creazione del
 | `store.js`, `zip.js` | archivio nel dispositivo e file ZIP |
 | `sw.js`, `manifest.webmanifest`, `icon*` | installazione e funzionamento offline |
 | `cloudflare-worker.js`, `CLOUDFLARE.md` | ponte AI e guida |
+| `wrangler.jsonc` | aggiornamento automatico del ponte da GitHub |
 
 Licenza MIT.

@@ -170,7 +170,7 @@
       <div class="settings-grid">
         <div class="card">
           <h2>Ponte AI (Cloudflare)</h2>
-          <p class="muted">Il ponte collega Herm Notes all'AI gratuita (Mistral, con Groq di riserva). Non consuma i minuti di trascrizione di Loadscribe. La guida è in <b>CLOUDFLARE.md</b>.</p>
+          <p class="muted">Il ponte collega Herm Notes all'AI gratuita di Groq (anche per foto e scritte a mano). Mistral è facoltativo e a pagamento. Non consuma i minuti di trascrizione di Loadscribe. La guida è in <b>CLOUDFLARE.md</b>.</p>
           <label class="field">Indirizzo del tuo ponte<input type="url" id="bridgeUrl" placeholder="https://hermnotes.tuonome.workers.dev" autocomplete="off"></label>
           <label class="field">Chiave segreta<input id="bridgeKey" class="mono" placeholder="genera o incolla la chiave" autocomplete="off" spellcheck="false"></label>
           <div class="row wrap">
@@ -181,7 +181,7 @@
           <p class="note" id="bridgeInfo"></p>
           <details class="personal">
             <summary>Chiavi personali (se più persone usano lo stesso ponte)</summary>
-            <p class="muted">Se inserisci qui le <b>tue</b> chiavi, l'AI usa il <b>tuo</b> account Mistral/Groq e i <b>tuoi</b> limiti gratuiti, separati da quelli degli altri. Restano solo in questo dispositivo.</p>
+            <p class="muted">Se inserisci qui le <b>tue</b> chiavi, l'AI usa il <b>tuo</b> account Groq (o Mistral) e i <b>tuoi</b> limiti gratuiti, separati da quelli degli altri. Restano solo in questo dispositivo.</p>
             <label class="field">La tua chiave Mistral<input id="mistralKey" class="mono" type="password" placeholder="facoltativa" autocomplete="off" spellcheck="false"></label>
             <label class="field">La tua chiave Groq<input id="groqKey" class="mono" type="password" placeholder="facoltativa" autocomplete="off" spellcheck="false"></label>
           </details>

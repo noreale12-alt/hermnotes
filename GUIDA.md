@@ -20,14 +20,14 @@ Tempo totale: circa 30 minuti, una volta sola. Serve solo il telefono, ma col co
    **Windows/Mac (Chrome o Edge):** icona **Installa** nella barra degli indirizzi.
 
 ## Parte D – Collega l'AI gratuita (15 minuti)
-10. **Mistral:** su **console.mistral.ai** crea l'account, scegli il piano gratuito, poi **API Keys → Create new key** e copia la chiave.
-11. **Groq** (facoltativo, consigliato): su **console.groq.com** → **API Keys → Create API Key** e copia la chiave.
+10. **Groq (gratis):** su **console.groq.com** → **API Keys → Create API Key** e copia la chiave.
+11. **Privacy:** su console.groq.com → **Settings → Data Controls** attiva **Zero Data Retention**. Mistral non serve più: Groq fa tutto, anche le foto.
 12. **Cloudflare:** su **dash.cloudflare.com** → **Workers & Pages → Create → Create Worker → Hello World** → nome `hermnotes` → **Deploy** → **Edit code** → incolla tutto `cloudflare-worker.js` → **Deploy**.
 13. In **Herm Notes → Impostazioni** premi **Genera chiave** e poi **Copia chiave**.
 14. Sul Worker: **Settings → Variables and Secrets → Add** (tipo **Secret**):
     - `HERMNOTES_KEY` = la chiave copiata da Herm Notes
-    - `MISTRAL_API_KEY` = la chiave di Mistral
-    - `GROQ_API_KEY` = la chiave di Groq (se l'hai)
+    - `GROQ_API_KEY` = la chiave di Groq
+    - `ALLOWED_ORIGIN` (tipo *Text*, facoltativo) = `https://TUONOME.github.io`
 
     poi **Deploy**.
 15. Copia l'indirizzo del Worker (`https://hermnotes.TUONOME.workers.dev`), incollalo in Herm Notes → Impostazioni → **Indirizzo del tuo ponte** e premi **Prova collegamento**: deve comparire **«Collegato ✓»**.

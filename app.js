@@ -80,7 +80,7 @@ async function copyLog() {
 /* ------------------------------------------------------------------ impostazioni */
 const DEFAULTS = {
   bridgeUrl: '', bridgeKey: '', mistralKey: '', groqKey: '', lsUrl: new URL('../loadscribe/', location.href).href,
-  chunkTokens: 5000, parallel: 2, level: 'superiori', depth: 'standard', lang: 'it',
+  chunkTokens: 5000, parallel: 2, outLimit: 6000, level: 'superiori', depth: 'standard', lang: 'it',
 };
 let settings = { ...DEFAULTS };
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('hermnotes') || '{}') }; } catch {}
@@ -929,12 +929,22 @@ $('#testBridge').addEventListener('click', async () => {
   try {
     const d = await bridge.status();
     const p = d.providers || {};
-    const list = [p.mistral && 'Mistral', p.groq && 'Groq (riserva)', p.cloudflare && 'AI di Cloudflare (ultima riserva)'].filter(Boolean);
-    $('#bridgeInfo').textContent = list.length ? `Collegato ✓ Servizi attivi: ${list.join(', ')}${d.personal ? ' · con le tue chiavi personali' : ''}.` : 'Il ponte risponde, ma manca la chiave di Mistral (MISTRAL_API_KEY): vedi CLOUDFLARE.md.';
+    const list = [p.custom && 'Server personale', p.groq && 'Groq', p.mistral && (p.groq ? 'Mistral (riserva)' : 'Mistral'), p.cloudflare && 'AI di Cloudflare (ultima riserva)'].filter(Boolean);
+    const old = !d.version || d.version < 2 ? ' ⚠️ Il ponte è della versione precedente: incolla su Cloudflare il nuovo cloudflare-worker.js per avere foto e scritte a mano con Groq e risposte più veloci.' : '';
+    $('#bridgeInfo').textContent = list.length ? `Collegato ✓ Servizi attivi: ${list.join(', ')}${p.vision ? ' · lettura foto attiva' : ''}${d.personal ? ' · con le tue chiavi personali' : ''}.${old}` : 'Il ponte risponde, ma manca la chiave gratuita di Groq (GROQ_API_KEY): vedi CLOUDFLARE.md.';
     updatePill(list.length > 0);
+    // Solo Groq gratuito: 8.000 token al minuto per modello → blocchi piccoli, una richiesta alla volta
+    const groqOnly = !p.mistral && p.groq && !p.cloudflare && !p.custom;
+    if (groqOnly && (settings.chunkTokens > 3500 || settings.parallel > 1 || settings.outLimit > 3500)) {
+      Object.assign(settings, { chunkTokens: 3500, parallel: 1, outLimit: 3500 }); saveSettings(); renderSettings();
+      logInfo('Solo Groq attivo: impostati blocchi piccoli e una richiesta alla volta');
+    } else if (!groqOnly && settings.outLimit !== 6000) { settings.outLimit = 6000; saveSettings(); }
     if (list.length) { const t = await bridge.chat({ system: 'Rispondi in una parola.', prompt: 'Scrivi soltanto: pronto', maxTokens: 10 }); logInfo('Prova AI:', t); toast('Collegato ✓ L\'AI risponde'); }
   } catch (e) {
-    $('#bridgeInfo').textContent = 'Non collegato: ' + e.message + '. Controlla indirizzo, chiave e i passaggi di CLOUDFLARE.md.';
+    const hint = /subscription|pay-as-you-go|payment|billing/i.test(e.message)
+      ? 'Mistral non è più gratuito: togli MISTRAL_API_KEY dal ponte e usa Groq, che è gratuito e basta da solo (vedi CLOUDFLARE.md).'
+      : 'Controlla indirizzo, chiave e i passaggi di CLOUDFLARE.md.';
+    $('#bridgeInfo').textContent = 'Non collegato: ' + e.message + ' ' + hint;
     updatePill(false); logError('Prova ponte', e);
   }
 });

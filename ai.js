@@ -156,6 +156,7 @@ export function parseJson(text) {
  * job: { bridge, key (per riprendere), progress(f, msg), signal, settings }
  */
 function runner(job) {
+  OUT_LIMIT = job.settings.outLimit || 6000;
   const parallel = Math.max(1, Math.min(4, job.settings.parallel || 2));
   const ask = async (cacheKey, sys, prompt, { json = false, maxTokens = 4000 } = {}) => {
     const k = `${job.key}:${cacheKey}`;
@@ -202,7 +203,7 @@ function runner(job) {
   return { ask, map, compress };
 }
 
-const OUT_LIMIT = 6000; // token massimi in uscita per un'unione in un solo passaggio
+let OUT_LIMIT = 6000; // token massimi in uscita per un'unione in un solo passaggio
 
 /* ------------------------------------------------------------------ RIASSUNTO */
 async function summary(job, { text, title, level, depth, lang, options }) {

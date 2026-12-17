@@ -1,0 +1,10 @@
+// Configurazione del ponte AI per l'aggiornamento automatico da GitHub (vedi CLOUDFLARE.md).
+// Non contiene chiavi: quelle restano nei segreti del Worker su Cloudflare.
+{
+  "name": "hermnotes",                 // deve essere identico al nome del Worker su Cloudflare
+  "main": "cloudflare-worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,                 // mantiene l'indirizzo hermnotes.TUONOME.workers.dev
+  "preview_urls": false,
+  "keep_vars": true                    // non cancella le variabili messe a mano (es. ALLOWED_ORIGIN)
+}
