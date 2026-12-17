@@ -8,3 +8,4 @@
   "preview_urls": false,
   "keep_vars": true                    // non cancella le variabili messe a mano (es. ALLOWED_ORIGIN)
 }
+ 
