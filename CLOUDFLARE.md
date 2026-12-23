@@ -18,6 +18,12 @@ Ci vogliono circa 15 minuti. Dal telefono usa Chrome con **⋮ → Sito desktop*
 2. Apri **API Keys** → **Create API Key** e **copia la chiave**: viene mostrata una volta sola.
 3. **Privacy (consigliato):** apri **Settings → Data Controls** e attiva **Zero Data Retention**: Groq non conserva le richieste.
 
+## 1b. Chiave gratuita di OpenRouter (consigliata insieme a Groq)
+OpenRouter dà accesso a vari modelli AI gratuiti. Il suo limite riguarda il **numero di richieste** (50 al giorno, 20 al minuto; 1.000 al giorno se acquisti una volta almeno 10 $ di crediti), non la lunghezza dei testi. Il ponte usa prima Groq, che è veloce, e passa a OpenRouter quando Groq è al limite o quando un testo è troppo lungo per Groq.
+1. Vai su **openrouter.ai** e crea un account. Non serve la carta.
+2. Apri **Keys** (dal menu in alto a destra) → **Create Key**, dai un nome (es. `hermnotes`) e **copia la chiave**: viene mostrata una volta sola.
+3. Lascia il limite di credito vuoto o a 0: i modelli gratuiti non consumano crediti.
+
 ## 2. Mistral (facoltativo, a consumo)
 Su **admin.mistral.ai** → **Abbonamento**, nel piano *Gratuito* l'API funziona solo dopo aver attivato **API Pay-as-you-go**: si paga ciò che si usa e serve un metodo di pagamento. Se decidi di attivarlo, imposta subito un **limite di spesa** nella stessa pagina, poi crea la chiave in **Chiavi API**. Se non vuoi pagare nulla, salta questo punto e non inserire `MISTRAL_API_KEY`.
 
@@ -35,6 +41,7 @@ Su **admin.mistral.ai** → **Abbonamento**, nel piano *Gratuito* l'API funziona
 |---|---|
 | `HERMNOTES_KEY` | la chiave copiata da Herm Notes |
 | `GROQ_API_KEY` | la chiave di Groq |
+| `OPENROUTER_API_KEY` | la chiave di OpenRouter (facoltativa, consigliata) |
 | `MISTRAL_API_KEY` | solo se hai attivato Mistral a pagamento (altrimenti **non** aggiungerlo, e se c'era **eliminalo**) |
 
 Facoltativo, consigliato: aggiungi anche la variabile (tipo *Text*) `ALLOWED_ORIGIN` = `https://TUONOME.github.io`. Così il ponte risponde solo alla tua app.
@@ -74,7 +81,7 @@ In entrambi i casi materiali e appunti di ciascuno restano nel proprio dispositi
 Si può aggiungere la variabile `USE_CLOUDFLARE_AI` = `1` e il collegamento **Workers AI** con nome `AI`. **Attenzione:** consuma gli stessi minuti gratuiti che Loadscribe usa per trascrivere. Per questo è spenta.
 
 ## Facoltativo: cambiare modello
-Variabili (tipo *Text*): `GROQ_MODELS` (elenco separato da virgole; predefinito `openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`), `GROQ_VISION_MODEL` (per foto e scritte a mano; predefinito `qwen/qwen3.8-27b`), `MISTRAL_MODEL`, `MISTRAL_VISION_MODEL`. I nomi aggiornati dei modelli sono su console.groq.com → Docs → Models.
+Variabili (tipo *Text*): `OPENROUTER_MODELS` (predefinito `openrouter/free`, che sceglie da solo un modello gratuito), `GROQ_MODELS` (elenco separato da virgole; predefinito `openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`), `GROQ_VISION_MODEL` (per foto e scritte a mano; predefinito `qwen/qwen3.8-27b`), `MISTRAL_MODEL`, `MISTRAL_VISION_MODEL`. I nomi aggiornati dei modelli sono su console.groq.com → Docs → Models.
 
 ## Facoltativo: un server AI tuo (massima privacy)
 Se hai un computer o un server sempre acceso con **Ollama**, **LM Studio** o **vLLM**, raggiungibile da internet con HTTPS (per esempio con *Cloudflare Tunnel*), il ponte può usarlo **prima** di Groq: i testi non passano da nessuna azienda di AI. Variabili:
@@ -96,6 +103,8 @@ Se il tuo server è spento o non risponde, il ponte passa da solo a Groq. Su un 
 | «You need a subscription to access this API» | Mistral non è più gratuito: elimina il segreto `MISTRAL_API_KEY` e usa solo Groq. |
 | «Request too large» / «Richiesta troppo lunga» | Il ponte è vecchio: aggiorna `cloudflare-worker.js` (versione 3). Se succede ancora, in Impostazioni scegli blocchi **Piccoli**. |
 | «Origine non autorizzata» | `ALLOWED_ORIGIN` deve essere esattamente l'indirizzo della tua app senza percorso, es. `https://TUONOME.github.io`. |
+| «No endpoints found matching your data policy» (OpenRouter) | Su openrouter.ai apri **Settings → Privacy** e consenti l'uso dei modelli gratuiti: alcuni modelli gratuiti possono conservare i testi inviati. |
+| «OpenRouter: richieste gratuite di oggi finite» | Hai usato le 50 richieste gratuite di oggi: Herm Notes continua con Groq, e il giorno dopo OpenRouter riparte. |
 | «manca la chiave…» | Aggiungi almeno il segreto `GROQ_API_KEY` (punto 4). |
 | «Limite gratuito raggiunto per ora» | Herm Notes aspetta e riprende da solo. Con Groq configurato succede molto meno. |
 | Altro | Impostazioni → **Registro errori** → **Copia**, e manda il testo a chi ti aiuta. |

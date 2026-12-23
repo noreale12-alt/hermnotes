@@ -21,12 +21,14 @@ Tempo totale: circa 30 minuti, una volta sola. Serve solo il telefono, ma col co
 
 ## Parte D – Collega l'AI gratuita (15 minuti)
 10. **Groq (gratis):** su **console.groq.com** → **API Keys → Create API Key** e copia la chiave.
+    **OpenRouter (gratis, consigliato):** su **openrouter.ai** → **Keys → Create Key** e copia la chiave.
 11. **Privacy:** su console.groq.com → **Settings → Data Controls** attiva **Zero Data Retention**. Mistral non serve più: Groq fa tutto, anche le foto.
 12. **Cloudflare:** su **dash.cloudflare.com** → **Workers & Pages → Create → Create Worker → Hello World** → nome `hermnotes` → **Deploy** → **Edit code** → incolla tutto `cloudflare-worker.js` → **Deploy**.
 13. In **Herm Notes → Impostazioni** premi **Genera chiave** e poi **Copia chiave**.
 14. Sul Worker: **Settings → Variables and Secrets → Add** (tipo **Secret**):
     - `HERMNOTES_KEY` = la chiave copiata da Herm Notes
     - `GROQ_API_KEY` = la chiave di Groq
+    - `OPENROUTER_API_KEY` = la chiave di OpenRouter
     - `ALLOWED_ORIGIN` (tipo *Text*, facoltativo) = `https://TUONOME.github.io`
 
     poi **Deploy**.

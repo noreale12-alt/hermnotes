@@ -89,6 +89,7 @@ function personalHeaders(s, extra = {}) {
   const h = { ...extra, 'X-HermNotes-Key': s.bridgeKey };
   if (s.mistralKey) h['X-Mistral-Key'] = s.mistralKey;
   if (s.groqKey) h['X-Groq-Key'] = s.groqKey;
+  if (s.openrouterKey) h['X-OpenRouter-Key'] = s.openrouterKey;
   return h;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

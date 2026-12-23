@@ -60,7 +60,7 @@ async function deviceReport() {
     `Schermo: ${screen.width}×${screen.height} · finestra ${innerWidth}×${innerHeight} · densità ${devicePixelRatio} · ${matchMedia('(orientation: portrait)').matches ? 'verticale' : 'orizzontale'} · ${matchMedia('(display-mode: standalone)').matches ? 'app installata' : 'nel browser'}`,
     `Rete: ${navigator.onLine ? 'online' : 'OFFLINE'} ${conn} · Memoria dispositivo: ${navigator.deviceMemory || '?'} GB · Processori: ${navigator.hardwareConcurrency || '?'}`,
     `Archivio: ${storage} · protetto dalla pulizia: ${persisted} · ${counts}`,
-    `Ponte AI: ${host(settings.bridgeUrl)} · chiave ponte ${settings.bridgeKey ? 'impostata' : 'MANCANTE'} · chiavi personali: Mistral ${settings.mistralKey ? 'sì' : 'no'}, Groq ${settings.groqKey ? 'sì' : 'no'}`,
+    `Ponte AI: ${host(settings.bridgeUrl)} · chiave ponte ${settings.bridgeKey ? 'impostata' : 'MANCANTE'} · chiavi personali: Mistral ${settings.mistralKey ? 'sì' : 'no'}, Groq ${settings.groqKey ? 'sì' : 'no'}, OpenRouter ${settings.openrouterKey ? 'sì' : 'no'}`,
     `Elaborazione: blocchi ${settings.chunkTokens} token · richieste contemporanee ${settings.parallel} · Loadscribe: ${host(settings.lsUrl)}`,
     `Funzioni del browser: DecompressionStream ${'DecompressionStream' in window ? 'sì' : 'no'} · IndexedDB ${'indexedDB' in window ? 'sì' : 'no'} · Service worker ${navigator.serviceWorker?.controller ? 'attivo' : 'non attivo'} · Condivisione ${navigator.share ? 'sì' : 'no'}`,
     '='.repeat(60),
@@ -79,7 +79,7 @@ async function copyLog() {
 
 /* ------------------------------------------------------------------ impostazioni */
 const DEFAULTS = {
-  bridgeUrl: '', bridgeKey: '', mistralKey: '', groqKey: '', lsUrl: new URL('../loadscribe/', location.href).href,
+  bridgeUrl: '', bridgeKey: '', mistralKey: '', groqKey: '', openrouterKey: '', lsUrl: new URL('../loadscribe/', location.href).href,
   chunkTokens: 5000, parallel: 2, outLimit: 6000, level: 'superiori', depth: 'standard', lang: 'it',
 };
 let settings = { ...DEFAULTS };
@@ -920,7 +920,7 @@ async function exportAs(k) {
 /* ------------------------------------------------------------------ impostazioni */
 function renderSettings() {
   $('#bridgeUrl').value = settings.bridgeUrl; $('#bridgeKey').value = settings.bridgeKey;
-  $('#mistralKey').value = settings.mistralKey; $('#groqKey').value = settings.groqKey; $('#lsUrl').value = settings.lsUrl;
+  $('#mistralKey').value = settings.mistralKey; $('#groqKey').value = settings.groqKey; $('#openrouterKey').value = settings.openrouterKey; $('#lsUrl').value = settings.lsUrl;
   $('#chunkSel').value = String(settings.chunkTokens); $('#parallelSel').value = String(settings.parallel);
   navigator.storage?.estimate?.().then(({ usage, quota }) => {
     $('#storageInfo').textContent = `Tutto resta nel dispositivo: ${(usage / 1048576).toFixed(0)} MB usati su ${(quota / 1073741824).toFixed(1)} GB disponibili. Fai ogni tanto una copia di sicurezza.`;
@@ -935,6 +935,7 @@ $('#bridgeUrl').addEventListener('change', (e) => { let v = e.target.value.trim(
 $('#bridgeKey').addEventListener('change', (e) => { settings.bridgeKey = e.target.value.trim(); saveSettings(); });
 $('#mistralKey').addEventListener('change', (e) => { settings.mistralKey = e.target.value.trim(); saveSettings(); });
 $('#groqKey').addEventListener('change', (e) => { settings.groqKey = e.target.value.trim(); saveSettings(); });
+$('#openrouterKey').addEventListener('change', (e) => { settings.openrouterKey = e.target.value.trim(); saveSettings(); });
 $('#lsUrl').addEventListener('change', (e) => { settings.lsUrl = e.target.value.trim() || DEFAULTS.lsUrl; saveSettings(); });
 $('#chunkSel').addEventListener('change', (e) => { settings.chunkTokens = +e.target.value; saveSettings(); });
 $('#parallelSel').addEventListener('change', (e) => { settings.parallel = +e.target.value; saveSettings(); });
@@ -955,7 +956,7 @@ $('#testBridge').addEventListener('click', async () => {
   try {
     const d = await bridge.status();
     const p = d.providers || {};
-    const list = [p.custom && 'Server personale', p.groq && 'Groq', p.mistral && (p.groq ? 'Mistral (riserva)' : 'Mistral'), p.cloudflare && 'AI di Cloudflare (ultima riserva)'].filter(Boolean);
+    const list = [p.custom && 'Server personale', p.groq && 'Groq', p.openrouter && (p.groq ? 'OpenRouter (testi lunghi e riserva)' : 'OpenRouter'), p.mistral && (p.groq ? 'Mistral (riserva)' : 'Mistral'), p.cloudflare && 'AI di Cloudflare (ultima riserva)'].filter(Boolean);
     const old = !d.version || d.version < 3 ? ' ⚠️ Il ponte è di una versione precedente: aggiorna cloudflare-worker.js su Cloudflare (o su GitHub, se hai l\'aggiornamento automatico). La nuova versione evita gli errori «Request too large» di Groq.' : '';
     $('#bridgeInfo').textContent = list.length ? `Collegato ✓ Servizi attivi: ${list.join(', ')}${p.vision ? ' · lettura foto attiva' : ''}${d.personal ? ' · con le tue chiavi personali' : ''}.${old}` : 'Il ponte risponde, ma manca la chiave gratuita di Groq (GROQ_API_KEY): vedi CLOUDFLARE.md.';
     updatePill(list.length > 0);

@@ -20,11 +20,14 @@
 // Il ponte NON salva nulla: passa la richiesta all'AI e restituisce la risposta.
 // Fare da ponte non consuma i minuti di trascrizione di Loadscribe.
 
-const VERSION = 4;
+const VERSION = 5;
 const MAX_FETCH = 15 * 1024 * 1024; // 15 MB per i file scaricati da un link
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+// «openrouter/free» sceglie da solo un modello gratuito disponibile (l'elenco dei modelli gratuiti cambia spesso)
+const OPENROUTER_DEFAULT_MODELS = 'openrouter/free';
 const GROQ_DEFAULT_MODELS = 'openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b';
 // Limite gratuito sulle risposte di alcuni modelli (token in uscita al minuto): oltre, il modello si salta.
 const OUT_CAP = { 'qwen/qwen3.8-27b': 1000 };
@@ -47,8 +50,8 @@ const stripThinking = (t) => String(t || '').replace(/<think>[\s\S]*?<\/think>\s
 
 function providers(env, personal = {}) {
   // con le chiavi personali si usano SOLO quelle: i limiti restano separati da quelli del proprietario del ponte
-  const own = !!(personal.mistral || personal.groq);
-  if (own) env = { ...env, MISTRAL_API_KEY: personal.mistral || '', GROQ_API_KEY: personal.groq || '' };
+  const own = !!(personal.mistral || personal.groq || personal.openrouter);
+  if (own) env = { ...env, MISTRAL_API_KEY: personal.mistral || '', GROQ_API_KEY: personal.groq || '', OPENROUTER_API_KEY: personal.openrouter || '' };
   const list = [];
   if (env.CUSTOM_AI_URL && env.CUSTOM_AI_MODEL && !own) list.push({ name: 'Server personale', url: env.CUSTOM_AI_URL, key: env.CUSTOM_AI_KEY || '',
     models: env.CUSTOM_AI_MODEL.split(',').map((m) => m.trim()).filter(Boolean), vision: env.CUSTOM_AI_VISION === '1' });
@@ -57,6 +60,10 @@ function providers(env, personal = {}) {
   if (env.GROQ_API_KEY) list.push({ name: 'Groq', url: GROQ_URL, key: env.GROQ_API_KEY, maxOut: 3000, tpm: +env.GROQ_TPM || 8000,
     models: (env.GROQ_MODELS || GROQ_DEFAULT_MODELS).split(',').map((m) => m.trim()).filter(Boolean),
     visionModels: (env.GROQ_VISION_MODEL || GROQ_DEFAULT_VISION).split(',').map((m) => m.trim()).filter(Boolean) });
+  // OpenRouter: limite sul numero di richieste (non sui token), quindi accetta anche i testi lunghi che Groq rifiuta
+  if (env.OPENROUTER_API_KEY) list.push({ name: 'OpenRouter', url: OPENROUTER_URL, key: env.OPENROUTER_API_KEY, maxOut: 6000,
+    headers: { 'HTTP-Referer': 'https://github.com/hermnotes', 'X-Title': 'Herm Notes' },
+    models: (env.OPENROUTER_MODELS || OPENROUTER_DEFAULT_MODELS).split(',').map((m) => m.trim()).filter(Boolean) });
   if (env.MISTRAL_API_KEY) list.push({ name: 'Mistral', url: MISTRAL_URL, key: env.MISTRAL_API_KEY,
     models: [env.MISTRAL_MODEL || 'mistral-medium-latest', 'mistral-small-latest'],
     visionModels: [env.MISTRAL_VISION_MODEL || 'mistral-small-latest'] });
@@ -66,7 +73,7 @@ function providers(env, personal = {}) {
 }
 
 async function callOpenAiLike(p, model, messages, maxTokens, json) {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', ...(p.headers || {}) };
   if (p.key) headers.Authorization = `Bearer ${p.key}`;
   let extra = fastParams(p.name, model), strictJson = json, last = null;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -131,6 +138,7 @@ async function run(list, messages, maxTokens, json, pickModels, clampCap = false
       if (r.text !== undefined) return { status: 200, body: { text: r.text, provider: p.name, model } };
       last = `${p.name} (${model}): ${r.error}`;
       if (/output tokens per minute|OTPM|reduce max_tokens/i.test(r.error)) continue; // risposta troppo lunga per questo modello: provo il successivo
+      if (r.status === 429 && /per.day|daily|free-models-per-day/i.test(r.error)) { cool(id, 300); last = `${p.name}: richieste gratuite di oggi finite`; continue; } // tetto giornaliero
       if (r.status === 429) { cool(id, r.retryAfter); retryAfter = Math.min(retryAfter ?? 1e9, r.retryAfter || 20); continue; } // limite di questo modello: provo il successivo
       if (r.status === 401 || r.status === 402 || /subscription|payment|billing/i.test(r.error)) break; // chiave sbagliata o servizio non attivo
       if ([400, 403, 404, 422].includes(r.status) && /model|access|not found|permission|tier|image|vision|json/i.test(r.error)) continue; // modello non disponibile o JSON non riuscito: provo il successivo
@@ -195,7 +203,7 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': allowed.length ? (allowed.includes(origin) ? origin : allowed[0]) : (origin || '*'),
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-HermNotes-Key, X-Mistral-Key, X-Groq-Key',
+      'Access-Control-Allow-Headers': 'Content-Type, X-HermNotes-Key, X-Mistral-Key, X-Groq-Key, X-OpenRouter-Key',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin',
     };
@@ -205,12 +213,12 @@ export default {
     if (!env.HERMNOTES_KEY) return reply({ error: 'Manca il segreto HERMNOTES_KEY nelle impostazioni del Worker.' }, 500);
     if (!sameKey(request.headers.get('X-HermNotes-Key'), env.HERMNOTES_KEY)) return reply({ error: 'Chiave non valida.' }, 401);
 
-    const personal = { mistral: request.headers.get('X-Mistral-Key') || '', groq: request.headers.get('X-Groq-Key') || '' };
+    const personal = { mistral: request.headers.get('X-Mistral-Key') || '', groq: request.headers.get('X-Groq-Key') || '', openrouter: request.headers.get('X-OpenRouter-Key') || '' };
     if (request.method === 'GET') {
       const list = providers(env, personal);
       const has = (n) => list.some((p) => p.name === n);
-      return reply({ ok: true, version: VERSION, personal: !!(personal.mistral || personal.groq), providers: {
-        custom: has('Server personale'), groq: has('Groq'), mistral: has('Mistral'), cloudflare: has('Cloudflare'),
+      return reply({ ok: true, version: VERSION, personal: !!(personal.mistral || personal.groq || personal.openrouter), providers: {
+        custom: has('Server personale'), groq: has('Groq'), openrouter: has('OpenRouter'), mistral: has('Mistral'), cloudflare: has('Cloudflare'),
         vision: list.some((p) => p.visionModels || p.vision) } });
     }
     if (request.method !== 'POST') return reply({ error: 'Metodo non supportato.' }, 405);
